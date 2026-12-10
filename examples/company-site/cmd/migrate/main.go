@@ -58,7 +58,9 @@ func run() error {
 	}
 	defer db.Close()
 
-	runner, err := kitmigrations.New(db, demomigrations.FS, kitmigrations.Config{
+	runner, err := kitmigrations.NewMulti(db, []kitmigrations.Source{
+		{Name: "company-site", FS: demomigrations.FS},
+	}, kitmigrations.Config{
 		Verbose: cfg.Log.Level == "debug",
 	}, log)
 	if err != nil {

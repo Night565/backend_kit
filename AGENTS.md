@@ -133,7 +133,12 @@ RequestID -> RealIP -> Metrics -> AccessLog -> Recover -> Timeout
 - `MaxBodyBytes` ограничивает тело на входе; `DecodeJSON` отдаёт 413
   `payload_too_large`, неверный Content-Type — 415.
 - `RateLimit` включается точечно (login, password reset, публичные формы) с
-  ключом по client IP или пользователю. Состояние локальное для процесса.
+  ключом по client IP или пользователю. По умолчанию состояние локальное для
+  процесса; для нескольких инстансов используй `core/httpx/ratelimitredis`
+  (Redis token bucket, атомарный Lua, TTL). Ошибка Redis обрабатывается явно:
+  `FailOpen: false` для login/security, `true` для общего API.
+- Redis — опциональная инфраструктура только под общий rate limit; не добавляй
+  его как обязательную зависимость приложения.
 - `Idempotency` включается на изменяющих endpoint'ах (POST/PATCH/DELETE) с
   заголовком `Idempotency-Key`. Для нескольких инстансов используй
   `core/httpx/idempotencypg`; таблица `http_idempotency` создаётся миграцией
@@ -175,9 +180,11 @@ RequestID -> RealIP -> Metrics -> AccessLog -> Recover -> Timeout
   без отдельного ADR.
 - В `go.mod` закреплён `github.com/rogpeppe/go-internal v1.14.1` — он нужен, чтобы
   `go mod tidy` не тянул версию, требующую Go 1.25. Не удаляй его.
-- Для rate limit используется `golang.org/x/time/rate` v0.12.0; для метрик —
-  `prometheus/client_golang` v1.23.2. Обе версии совместимы с Go 1.24; более
-  новые требуют Go 1.25/1.26.
+- Для rate limit используется `golang.org/x/time/rate` v0.12.0 и
+  `redis/go-redis/v9` v9.14.0 (общий limiter); для метрик —
+  `prometheus/client_golang` v1.23.2. Версии совместимы с Go 1.24; более новые
+  могут требовать Go 1.25/1.26.
+- `alicebob/miniredis` используется только в тестах `ratelimitredis`.
 - После изменения зависимостей запускай `go mod tidy` и `make check`.
 
 ## Добавление модуля

@@ -17,7 +17,7 @@ import (
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics) (http.Handler, error) {
+func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics, limiter httpx.RateLimiter) (http.Handler, error) {
 	router := chi.NewRouter()
 	router.Use(httpx.RequestID(log))
 	if metrics != nil {
@@ -55,7 +55,19 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	router.NotFound(httpx.NotFound)
 	router.MethodNotAllowed(httpx.MethodNotAllowed)
 
+	var rateLimitMiddleware func(http.Handler) http.Handler
+	if limiter != nil {
+		middleware, err := httpx.RateLimitWith(limiter, httpx.RateLimitMiddlewareConfig{FailOpen: true})
+		if err != nil {
+			return nil, err
+		}
+		rateLimitMiddleware = middleware
+	}
+
 	router.Route("/api/v1", func(r chi.Router) {
+		if rateLimitMiddleware != nil {
+			r.Use(rateLimitMiddleware)
+		}
 		r.Get("/ping", pingHandler)
 		r.Get("/demo/items", listDemoItems(pool))
 	})

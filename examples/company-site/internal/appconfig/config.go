@@ -30,6 +30,13 @@ type Config struct {
 	CORS struct {
 		AllowedOrigins []string `yaml:"allowed_origins"`
 	} `yaml:"cors"`
+
+	RateLimit struct {
+		RedisAddr string  `yaml:"redis_addr" env:"APP_RATE_LIMIT_REDIS_ADDR"`
+		Prefix    string  `yaml:"prefix" env:"APP_RATE_LIMIT_PREFIX"`
+		Rate      float64 `yaml:"rate" env:"APP_RATE_LIMIT_RATE" validate:"omitempty,gt=0"`
+		Burst     int     `yaml:"burst" env:"APP_RATE_LIMIT_BURST" validate:"omitempty,gt=0"`
+	} `yaml:"rate_limit"`
 }
 
 func Load() (*Config, error) {

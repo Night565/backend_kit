@@ -11,6 +11,7 @@
 
 - Go 1.24+
 - PostgreSQL 14+ (или Docker)
+- Redis 7+ (опционально, для общего rate limit между инстансами)
 
 ## Быстрый старт
 
@@ -73,6 +74,22 @@ export DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode
 
 В логах DSN, пароли, токены, cookie и заголовок authorization заменяются на
 `[REDACTED]`.
+
+## Rate limiting
+
+Демо ограничивает `/api/v1` через `httpx.RateLimitWith`. Без
+`APP_RATE_LIMIT_REDIS_ADDR` используется in-memory limiter (один процесс), с
+адресом — общий Redis token bucket:
+
+```bash
+export APP_RATE_LIMIT_REDIS_ADDR=localhost:6379
+export APP_RATE_LIMIT_PREFIX=company-site
+export APP_RATE_LIMIT_RATE=50
+export APP_RATE_LIMIT_BURST=100
+```
+
+Для login/password reset используй `FailOpen: false` (fail-closed), для общего
+API — `true`, чтобы падение Redis не роняло сайт.
 
 ## Команды
 

@@ -1,10 +1,12 @@
 package httpapi_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Night565/backend_kit/core/httpx/prommetrics"
 	"github.com/Night565/backend_kit/core/logger"
@@ -18,7 +20,7 @@ func TestRouterServesPingAndHealth(t *testing.T) {
 	cfg.App.Name = "company-site"
 	cfg.App.Env = "development"
 
-	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil)
+	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, nil)
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
@@ -50,7 +52,7 @@ func TestRouterRejectsInvalidCORS(t *testing.T) {
 	cfg := &appconfig.Config{}
 	cfg.CORS.AllowedOrigins = []string{" "}
 
-	if _, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil); err == nil {
+	if _, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, nil); err == nil {
 		t.Fatal("expected an error for an empty CORS origin list")
 	}
 }
@@ -59,7 +61,7 @@ func TestRouterServesMetrics(t *testing.T) {
 	cfg := &appconfig.Config{}
 	metrics := prommetrics.New()
 
-	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, metrics)
+	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, metrics, nil)
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
@@ -74,5 +76,32 @@ func TestRouterServesMetrics(t *testing.T) {
 	}
 	if !strings.Contains(recorder.Body.String(), "kit_http_requests_total") {
 		t.Fatalf("metrics are missing: %s", recorder.Body.String())
+	}
+}
+
+type denyLimiter struct{}
+
+func (denyLimiter) Allow(context.Context, string) (bool, time.Duration, error) {
+	return false, time.Second, nil
+}
+
+func TestRouterRateLimitsAPIOnly(t *testing.T) {
+	cfg := &appconfig.Config{}
+
+	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, denyLimiter{})
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+
+	apiRecorder := httptest.NewRecorder()
+	router.ServeHTTP(apiRecorder, httptest.NewRequest(http.MethodGet, "/api/v1/ping", nil))
+	if apiRecorder.Code != http.StatusTooManyRequests {
+		t.Fatalf("api status = %d", apiRecorder.Code)
+	}
+
+	healthRecorder := httptest.NewRecorder()
+	router.ServeHTTP(healthRecorder, httptest.NewRequest(http.MethodGet, "/health/live", nil))
+	if healthRecorder.Code != http.StatusOK {
+		t.Fatalf("health status = %d", healthRecorder.Code)
 	}
 }

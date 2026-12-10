@@ -5,10 +5,14 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/redis/go-redis/v9"
+	ratelimit "golang.org/x/time/rate"
+
 	"github.com/Night565/backend_kit/core/database"
 	"github.com/Night565/backend_kit/core/events"
 	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/core/httpx/prommetrics"
+	"github.com/Night565/backend_kit/core/httpx/ratelimitredis"
 	"github.com/Night565/backend_kit/core/logger"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
@@ -45,7 +49,13 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 
 	metrics := prommetrics.New()
 
-	router, err := httpapi.NewRouter(cfg, log, pool, metrics)
+	limiter, closeLimiter, err := newRateLimiter(cfg)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+	defer closeLimiter()
+
+	router, err := httpapi.NewRouter(cfg, log, pool, metrics, limiter)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
@@ -64,4 +74,36 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	)
 
 	return server.Run(ctx)
+}
+
+func newRateLimiter(cfg *appconfig.Config) (httpx.RateLimiter, func(), error) {
+	rateValue := cfg.RateLimit.Rate
+	if rateValue <= 0 {
+		rateValue = 50
+	}
+	burst := cfg.RateLimit.Burst
+	if burst <= 0 {
+		burst = 100
+	}
+
+	if cfg.RateLimit.RedisAddr == "" {
+		limiter, err := httpx.NewMemoryRateLimiter(httpx.RateLimitConfig{
+			Rate:  ratelimit.Limit(rateValue),
+			Burst: burst,
+		})
+		return limiter, func() {}, err
+	}
+
+	client := redis.NewClient(&redis.Options{Addr: cfg.RateLimit.RedisAddr})
+	limiter, err := ratelimitredis.New(ratelimitredis.Config{
+		Client: client,
+		Rate:   rateValue,
+		Burst:  burst,
+		Prefix: cfg.RateLimit.Prefix,
+	})
+	if err != nil {
+		_ = client.Close()
+		return nil, nil, err
+	}
+	return limiter, func() { _ = client.Close() }, nil
 }

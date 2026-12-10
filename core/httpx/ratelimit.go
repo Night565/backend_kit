@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"net/http"
@@ -11,9 +12,14 @@ import (
 	"golang.org/x/time/rate"
 
 	apperrors "github.com/Night565/backend_kit/core/errors"
+	"github.com/Night565/backend_kit/core/logger"
 )
 
 const defaultRateLimitKeys = 100_000
+
+type RateLimiter interface {
+	Allow(ctx context.Context, key string) (allowed bool, retryAfter time.Duration, err error)
+}
 
 type RateLimitConfig struct {
 	Rate    rate.Limit
@@ -24,15 +30,17 @@ type RateLimitConfig struct {
 	Now     func() time.Time
 }
 
-func RateLimit(cfg RateLimitConfig) (func(http.Handler) http.Handler, error) {
+type RateLimitMiddlewareConfig struct {
+	KeyFunc  func(*http.Request) string
+	FailOpen bool
+}
+
+func NewMemoryRateLimiter(cfg RateLimitConfig) (RateLimiter, error) {
 	if cfg.Rate <= 0 {
 		return nil, fmt.Errorf("httpx: rate limit must be positive")
 	}
 	if cfg.Burst <= 0 {
 		return nil, fmt.Errorf("httpx: rate limit burst must be positive")
-	}
-	if cfg.KeyFunc == nil {
-		cfg.KeyFunc = RequestIP
 	}
 	if cfg.TTL <= 0 {
 		cfg.TTL = 10 * time.Minute
@@ -44,7 +52,7 @@ func RateLimit(cfg RateLimitConfig) (func(http.Handler) http.Handler, error) {
 		cfg.Now = time.Now
 	}
 
-	limiter := &keyedLimiter{
+	return &keyedLimiter{
 		rate:      cfg.Rate,
 		burst:     cfg.Burst,
 		ttl:       cfg.TTL,
@@ -52,6 +60,23 @@ func RateLimit(cfg RateLimitConfig) (func(http.Handler) http.Handler, error) {
 		now:       cfg.Now,
 		entries:   make(map[string]*limiterEntry),
 		lastSweep: cfg.Now(),
+	}, nil
+}
+
+func RateLimit(cfg RateLimitConfig) (func(http.Handler) http.Handler, error) {
+	limiter, err := NewMemoryRateLimiter(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return RateLimitWith(limiter, RateLimitMiddlewareConfig{KeyFunc: cfg.KeyFunc})
+}
+
+func RateLimitWith(limiter RateLimiter, cfg RateLimitMiddlewareConfig) (func(http.Handler) http.Handler, error) {
+	if limiter == nil {
+		return nil, fmt.Errorf("httpx: rate limiter is required")
+	}
+	if cfg.KeyFunc == nil {
+		cfg.KeyFunc = RequestIP
 	}
 
 	return func(next http.Handler) http.Handler {
@@ -61,7 +86,17 @@ func RateLimit(cfg RateLimitConfig) (func(http.Handler) http.Handler, error) {
 				key = "unknown"
 			}
 
-			allowed, retryAfter := limiter.allow(key)
+			allowed, retryAfter, err := limiter.Allow(r.Context(), key)
+			if err != nil {
+				logger.FromContext(r.Context()).Warn("rate limiter failed", "error", err)
+				if cfg.FailOpen {
+					next.ServeHTTP(w, r)
+					return
+				}
+				WriteError(w, r, apperrors.Unavailable("Rate limiter unavailable"))
+				return
+			}
+
 			if !allowed {
 				seconds := int(math.Ceil(retryAfter.Seconds()))
 				if seconds < 1 {
@@ -91,6 +126,11 @@ type keyedLimiter struct {
 type limiterEntry struct {
 	limiter  *rate.Limiter
 	lastSeen time.Time
+}
+
+func (k *keyedLimiter) Allow(_ context.Context, key string) (bool, time.Duration, error) {
+	allowed, retryAfter := k.allow(key)
+	return allowed, retryAfter, nil
 }
 
 func (k *keyedLimiter) allow(key string) (bool, time.Duration) {

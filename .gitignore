@@ -1,0 +1,29 @@
+# Binaries
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test artifacts
+*.test
+*.out
+coverage.html
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+config.local.yaml
+config.local.yml
+
+# Runtime data
+/var/
+/tmp/
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store

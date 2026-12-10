@@ -2,7 +2,10 @@ module github.com/Night565/backend_kit
 
 go 1.24.0
 
-require github.com/go-playground/validator/v10 v10.30.1
+require (
+	github.com/go-playground/validator/v10 v10.30.1
+	gopkg.in/yaml.v3 v3.0.1
+)
 
 require (
 	github.com/gabriel-vasile/mimetype v1.4.12 // indirect

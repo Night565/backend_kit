@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -47,7 +48,7 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 					return
 				}
 
-				if recovered == http.ErrAbortHandler {
+				if err, ok := recovered.(error); ok && stderrors.Is(err, http.ErrAbortHandler) {
 					panic(recovered)
 				}
 

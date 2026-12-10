@@ -10,7 +10,7 @@
 
 - Один Go-модуль, один репозиторий. Модули — пакетные наборы внутри него.
 - Архитектура: модульный монолит + Clean Architecture + прагматичный CQRS.
-- Go 1.24.0, PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
+- Go 1.25+ (toolchain 1.25.13), PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
 - Текущее состояние: готов Core и демо `examples/company-site`. Следующий этап —
   Auth. Публичный API модулей ещё не стабилизирован (`v0.x`).
 
@@ -20,10 +20,13 @@
 ## Команды
 
 ```bash
-make check                  # gofmt + go vet + go test, обязательный минимум
+make check                  # gofmt + go vet + go test + golangci-lint
 make test                   # unit-тесты; integration пропускаются
 make test-integration       # тесты с TEST_DATABASE_URL (нужен PostgreSQL)
 make race                   # go test -race
+make lint                   # golangci-lint (нужен `make tools`)
+make vuln                   # govulncheck по вызываемому коду
+make tools                  # установить golangci-lint и govulncheck
 make build                  # сборка всех пакетов
 make run                    # демо-приложение на :8080
 make up / make down         # PostgreSQL через docker compose
@@ -207,17 +210,17 @@ RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
 ## Работа с зависимостями
 
 - Не добавляй новую библиотеку без необходимости; сначала stdlib.
-- Go baseline — 1.24.0. Не поднимай версии зависимостей, требующие Go > 1.24,
-  без отдельного ADR.
-- В `go.mod` закреплён `github.com/rogpeppe/go-internal v1.14.1` — он нужен, чтобы
-  `go mod tidy` не тянул версию, требующую Go 1.25. Не удаляй его.
-- Для rate limit используется `golang.org/x/time/rate` v0.12.0 и
-  `redis/go-redis/v9` v9.14.0 (общий limiter); для метрик —
-  `prometheus/client_golang` v1.23.2; для tracing — OTel API v1.38.0. Версии
-  совместимы с Go 1.24; более новые могут требовать Go 1.25/1.26.
+- Go baseline — **1.25.0**, toolchain — **1.25.13**. Минимальный патч поднят из-за
+  уязвимостей стандартной библиотеки; CI использует последний патч `1.25.x`.
+  Поднимать `go`/`toolchain` без ADR нельзя.
+- Основные версии: pgx v5.9.2, chi v5.2.2, x/text v0.41.0, x/time v0.12.0,
+  redis/go-redis v9.14.0, prometheus/client_golang v1.23.2, OTel API v1.38.0,
+  goose v3.26.0.
 - `alicebob/miniredis` и `go.opentelemetry.io/otel/sdk` используются только в
   тестах; SDK и экспортёры не должны попадать в production-зависимости Core.
-- После изменения зависимостей запускай `go mod tidy` и `make check`.
+- После изменения зависимостей запускай `go mod tidy`, `make check` и
+  `make vuln`. Не игнорируй находки govulncheck: обновляй зависимость или
+  фиксируй недостижимость уязвимости осознанно.
 
 ## Добавление модуля
 
@@ -233,6 +236,17 @@ RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
 7. Прогони `make check` и integration-тесты.
 
 Definition of Done модуля — раздел 10.3 технического задания.
+
+## CI
+
+- На каждый PR и push в `main` запускаются lint и test jobs; красный CI —
+  блокер merge.
+- lint: gofmt, go vet, golangci-lint, govulncheck. Находки govulncheck
+  исправляются обновлением зависимости; игнорировать нельзя.
+- test: сборка, `go test -race` с PostgreSQL, демо-миграции.
+- Не отключай линтер или отдельное правило, чтобы «позеленить» PR; исправляй код
+  или меняй конфигурацию отдельным осознанным изменением.
+- После обновления зависимостей локально запускай `make check` и `make vuln`.
 
 ## Git
 

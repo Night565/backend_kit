@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	stderrors "errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -78,7 +79,7 @@ func decodeYAML[T any](cfg *T, opts Options) error {
 		if err != nil {
 			return fmt.Errorf("config: open %s: %w", opts.File, err)
 		}
-		defer file.Close()
+		defer func() { _ = file.Close() }()
 		return decodeYAMLReader(cfg, file)
 	}
 
@@ -86,7 +87,7 @@ func decodeYAML[T any](cfg *T, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("config: open %s: %w", opts.File, err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	return decodeYAMLReader(cfg, file)
 }
 
@@ -94,7 +95,7 @@ func decodeYAMLReader[T any](cfg *T, reader io.Reader) error {
 	decoder := yaml.NewDecoder(reader)
 	decoder.KnownFields(true)
 	if err := decoder.Decode(cfg); err != nil {
-		if err == io.EOF {
+		if stderrors.Is(err, io.EOF) {
 			return nil
 		}
 		return fmt.Errorf("config: decode yaml: %w", err)

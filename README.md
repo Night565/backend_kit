@@ -9,7 +9,7 @@
 
 ## Требования
 
-- Go 1.24+
+- Go 1.25+
 - PostgreSQL 14+ (или Docker)
 - Redis 7+ (опционально, для общего rate limit между инстансами)
 
@@ -136,9 +136,22 @@ router.Use(httpx.Tracing(httpx.TracingConfig{
 | `make test` | unit-тесты (integration пропускаются) |
 | `make test-integration` | тесты с `TEST_DATABASE_URL` |
 | `make race` | тесты с race detector |
-| `make check` | gofmt + go vet + тесты |
+| `make lint` | golangci-lint (нужен `make tools`) |
+| `make vuln` | govulncheck по вызываемому коду |
+| `make tools` | установить golangci-lint и govulncheck |
+| `make check` | gofmt + go vet + тесты + golangci-lint |
 | `make migrate-up/down/status/version` | управление миграциями |
 | `make idempotency-cleanup` | удалить истёкшие ключи идемпотентности |
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) запускается на PR и push в `main`:
+
+- **lint**: `gofmt`, `go vet`, `golangci-lint` v2.10.0, `govulncheck` v1.4.0;
+- **test**: сборка, `go test -race` с PostgreSQL-сервисом, демо-миграции.
+
+`make check` включает линтер, поэтому локально нужен `make tools` и
+`$GOPATH/bin` в `PATH`. `make vuln` обращается к базе уязвимостей Go.
 
 ## HTTP-контракт
 
@@ -173,4 +186,5 @@ router.Use(httpx.Tracing(httpx.TracingConfig{
   [конфигурация](docs/decisions/0007-configuration.md),
   [OpenAPI](docs/decisions/0015-openapi-contract.md),
   [ETag](docs/decisions/0016-etag-if-match.md),
-  [реестр ошибок](docs/decisions/0017-error-code-registry.md)
+  [реестр ошибок](docs/decisions/0017-error-code-registry.md),
+  [CI и линтеры](docs/decisions/0018-ci-linters-govulncheck.md)

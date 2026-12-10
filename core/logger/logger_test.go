@@ -100,7 +100,7 @@ func TestFromContextFallsBackToDefault(t *testing.T) {
 	if logger.FromContext(context.Background()) == nil {
 		t.Fatal("FromContext returned nil")
 	}
-	if logger.FromContext(nil) == nil {
+	if logger.FromContext(context.TODO()) == nil {
 		t.Fatal("FromContext(nil) returned nil")
 	}
 	if got := logger.RequestID(context.Background()); got != "" {

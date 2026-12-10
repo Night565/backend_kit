@@ -62,7 +62,7 @@ func TestServerServesAndShutsDownGracefully(t *testing.T) {
 		cancel()
 		t.Fatalf("request: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}

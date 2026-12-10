@@ -56,7 +56,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	runner, err := kitmigrations.NewMulti(db, []kitmigrations.Source{
 		{Name: "company-site", FS: demomigrations.FS},

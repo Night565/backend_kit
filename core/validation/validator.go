@@ -1,6 +1,7 @@
 package validation
 
 import (
+	stderrors "errors"
 	"reflect"
 	"strings"
 
@@ -49,7 +50,8 @@ func (vl *Validator) Struct(s any) error {
 
 func (vl *Validator) Var(field string, value any, tag string) error {
 	if err := vl.v.Var(value, tag); err != nil {
-		if validationErrs, ok := err.(validator.ValidationErrors); ok {
+		var validationErrs validator.ValidationErrors
+		if stderrors.As(err, &validationErrs) {
 			details := make([]apperrors.Detail, 0, len(validationErrs))
 			for _, fe := range validationErrs {
 				details = append(details, apperrors.Detail{
@@ -69,9 +71,8 @@ func (vl *Validator) RegisterValidation(tag string, fn validator.Func) error {
 }
 
 func (vl *Validator) toAppError(s any, err error) error {
-	validationErrs, ok := err.(validator.ValidationErrors)
-	if !ok {
-
+	var validationErrs validator.ValidationErrors
+	if !stderrors.As(err, &validationErrs) {
 		return apperrors.Internal(err)
 	}
 

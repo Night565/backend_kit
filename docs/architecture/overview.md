@@ -72,11 +72,13 @@ modules/auth/
 ## Поток запроса
 
 ```text
-RequestID → Recover → AccessLog → SecurityHeaders → CORS → router → module handler
+RequestID → RealIP → Tracing → Metrics → AccessLog → Recover → Timeout → SecurityHeaders → CORS → router → module handler
 ```
 
 - Request ID генерируется или принимается только в безопасном формате, попадает в
   контекст, ответ и логи.
+- Tracing опционален: без переданного OTel provider middleware ничего не делает;
+  при включении `trace_id`/`span_id` попадают в логи.
 - Паника превращается в 500 с безопасным телом; stack trace остаётся в логах.
 - Ошибки модулей уже имеют код и статус, `httpx.WriteError` только сериализует их.
 

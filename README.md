@@ -91,6 +91,28 @@ export APP_RATE_LIMIT_BURST=100
 Для login/password reset используй `FailOpen: false` (fail-closed), для общего
 API — `true`, чтобы падение Redis не роняло сайт.
 
+## Tracing
+
+OpenTelemetry выключен по умолчанию: без `Provider` middleware `httpx.Tracing`
+возвращает handler без обёртки. Приложение само добавляет OTel SDK и экспортёр:
+
+```go
+provider := sdktrace.NewTracerProvider(
+    sdktrace.WithBatcher(exporter),
+)
+defer provider.Shutdown(ctx)
+
+router.Use(httpx.Tracing(httpx.TracingConfig{
+    Provider:   provider,
+    Propagator: propagation.TraceContext{},
+    RouteFunc:  chiRoute,
+    Skip:       func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/health") },
+}))
+```
+
+При включённом tracing `trace_id` и `span_id` попадают в access log. SDK и
+экспортёр в библиотеку не входят.
+
 ## Команды
 
 | Команда | Назначение |

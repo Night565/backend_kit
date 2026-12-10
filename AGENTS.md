@@ -128,7 +128,7 @@ Domain. Compose root — в клиентском приложении, не в C
 Порядок middleware в приложении:
 
 ```text
-RequestID -> RealIP -> Metrics -> AccessLog -> Recover -> Timeout
+RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
           -> MaxBodyBytes -> SecurityHeaders -> CORS -> router -> handler
 ```
 
@@ -168,6 +168,10 @@ RequestID -> RealIP -> Metrics -> AccessLog -> Recover -> Timeout
   ограничивается сверху, cursor непрозрачен и не интерпретируется в core.
 - Метрики — через `MetricsMiddleware` и `prommetrics`; route label не должен
   содержать сырой путь с идентификаторами (кардинальность).
+- Tracing — только через `httpx.Tracing` с явным `Provider`. Без provider
+  middleware полностью no-op; SDK, экспортёр и sampling настраивает приложение.
+  Tracing ставится до AccessLog, чтобы `trace_id` попал в лог. Core не использует
+  глобальный `otel.SetTracerProvider`.
 
 ## Тесты
 
@@ -189,9 +193,10 @@ RequestID -> RealIP -> Metrics -> AccessLog -> Recover -> Timeout
   `go mod tidy` не тянул версию, требующую Go 1.25. Не удаляй его.
 - Для rate limit используется `golang.org/x/time/rate` v0.12.0 и
   `redis/go-redis/v9` v9.14.0 (общий limiter); для метрик —
-  `prometheus/client_golang` v1.23.2. Версии совместимы с Go 1.24; более новые
-  могут требовать Go 1.25/1.26.
-- `alicebob/miniredis` используется только в тестах `ratelimitredis`.
+  `prometheus/client_golang` v1.23.2; для tracing — OTel API v1.38.0. Версии
+  совместимы с Go 1.24; более новые могут требовать Go 1.25/1.26.
+- `alicebob/miniredis` и `go.opentelemetry.io/otel/sdk` используются только в
+  тестах; SDK и экспортёры не должны попадать в production-зависимости Core.
 - После изменения зависимостей запускай `go mod tidy` и `make check`.
 
 ## Добавление модуля

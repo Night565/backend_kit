@@ -121,9 +121,24 @@ Domain. Compose root — в клиентском приложении, не в C
 Порядок middleware в приложении:
 
 ```text
-RequestID -> Recover -> AccessLog -> SecurityHeaders -> CORS -> router -> handler
+RequestID -> RealIP -> Metrics -> AccessLog -> Recover -> Timeout
+          -> MaxBodyBytes -> SecurityHeaders -> CORS -> router -> handler
 ```
 
+- `RealIP` обязателен до rate limit, idempotency и access log, если приложение
+  стоит за прокси. Доверенные сети задаются точными `netip.Prefix`, иначе
+  `X-Forwarded-For` игнорируется.
+- `Timeout` задаёт deadline контекста; handler должен уважать `ctx`. Если ответ
+  ещё не начат, клиент получает 504 `request_timeout`.
+- `MaxBodyBytes` ограничивает тело на входе; `DecodeJSON` отдаёт 413
+  `payload_too_large`, неверный Content-Type — 415.
+- `RateLimit` включается точечно (login, password reset, публичные формы) с
+  ключом по client IP или пользователю. Состояние локальное для процесса.
+- `Idempotency` включается на изменяющих endpoint'ах (POST/PATCH/DELETE) с
+  заголовком `Idempotency-Key`. Store должен быть общим для нескольких
+  инстансов; `MemoryIdempotencyStore` — только для одного процесса и тестов.
+- `CSRF` обязателен для cookie-based auth на unsafe-методах; webhooks и
+  bearer-token API исключаются через `Skip`.
 - Модуль возвращает `http.Handler`, приложение монтирует его с версией API:
   `router.Mount("/api/v1/auth", authModule.Handler())`.
 - Неизвестный маршрут/метод — JSON-контракт (`httpx.NotFound`,
@@ -131,6 +146,10 @@ RequestID -> Recover -> AccessLog -> SecurityHeaders -> CORS -> router -> handle
 - Health: `/health/live` не трогает зависимости, `/health/ready` проверяет их с
   таймаутом и отдаёт 503 при сбое.
 - CORS — точный список origins; wildcard с credentials запрещён.
+- Пагинация — только через `httpx.ParsePage`/`httpx.WritePage`; `limit`
+  ограничивается сверху, cursor непрозрачен и не интерпретируется в core.
+- Метрики — через `MetricsMiddleware` и `prommetrics`; route label не должен
+  содержать сырой путь с идентификаторами (кардинальность).
 
 ## Тесты
 
@@ -150,6 +169,9 @@ RequestID -> Recover -> AccessLog -> SecurityHeaders -> CORS -> router -> handle
   без отдельного ADR.
 - В `go.mod` закреплён `github.com/rogpeppe/go-internal v1.14.1` — он нужен, чтобы
   `go mod tidy` не тянул версию, требующую Go 1.25. Не удаляй его.
+- Для rate limit используется `golang.org/x/time/rate` v0.12.0; для метрик —
+  `prometheus/client_golang` v1.23.2. Обе версии совместимы с Go 1.24; более
+  новые требуют Go 1.25/1.26.
 - После изменения зависимостей запускай `go mod tidy` и `make check`.
 
 ## Добавление модуля

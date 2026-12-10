@@ -28,6 +28,8 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	}
 	router.Use(httpx.Recover(log))
 	router.Use(httpx.AccessLog(log))
+	router.Use(httpx.Timeout(15 * time.Second))
+	router.Use(httpx.MaxBodyBytes(httpx.DefaultMaxBodyBytes))
 	router.Use(httpx.SecurityHeaders())
 
 	if len(cfg.CORS.AllowedOrigins) > 0 {

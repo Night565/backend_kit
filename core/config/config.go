@@ -1,10 +1,3 @@
-// Package config loads a client application's configuration from a YAML file
-// and environment variables, then validates it before the application starts.
-//
-// The package is generic on purpose: every client application declares its own
-// configuration struct and passes only the relevant parts to each module.
-// Secrets should be referenced by environment variable name (for example
-// postgres.dsn_env) rather than stored in YAML or Git.
 package config
 
 import (
@@ -22,29 +15,20 @@ import (
 	"github.com/Night565/backend_kit/core/validation"
 )
 
-// Options controls how configuration is loaded.
 type Options struct {
-	// File is the YAML file path. Empty loads environment variables only.
 	File string
-	// FS optionally resolves File inside an fs.FS (embedded configs, tests).
-	// When nil, File is read from the OS filesystem.
+
 	FS fs.FS
-	// EnvPrefix is prepended to every env tag value. A trailing underscore is
-	// added automatically when missing.
+
 	EnvPrefix string
-	// LookupEnv overrides os.LookupEnv, mainly for tests.
+
 	LookupEnv func(string) (string, bool)
 }
 
-// Validatable is implemented by configuration structs that need cross-field
-// checks after YAML and environment values are applied.
 type Validatable interface {
 	Validate() error
 }
 
-// Load reads configuration of type T, applies environment overrides and
-// validates the result. YAML parsing is strict: unknown keys are errors, so a
-// typo cannot be silently ignored.
 func Load[T any](opts Options) (*T, error) {
 	cfg := new(T)
 
@@ -68,8 +52,6 @@ func Load[T any](opts Options) (*T, error) {
 	return cfg, nil
 }
 
-// LoadFromBytes is a convenience for tests and embedded configuration. The
-// data is parsed exactly like a YAML file.
 func LoadFromBytes[T any](data []byte, opts Options) (*T, error) {
 	cfg := new(T)
 	if err := decodeYAMLReader(cfg, bytes.NewReader(data)); err != nil {
@@ -137,8 +119,6 @@ func validate[T any](cfg *T) error {
 	return nil
 }
 
-// formatValidationDetails renders a startup-friendly list such as
-// "app.name: required". Values are never included.
 func formatValidationDetails(err error) string {
 	appErr, ok := apperrors.From(err)
 	if !ok || len(appErr.Details) == 0 {
@@ -155,7 +135,6 @@ func formatValidationDetails(err error) string {
 	return strings.Join(parts, ", ")
 }
 
-// yamlFieldName resolves the configuration key used in error messages.
 func yamlFieldName(field reflect.StructField) string {
 	name := strings.SplitN(field.Tag.Get("yaml"), ",", 2)[0]
 	if name == "" || name == "-" {

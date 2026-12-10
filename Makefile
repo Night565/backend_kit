@@ -1,6 +1,5 @@
 GO ?= go
 
-# Local development database. Override to point at another instance.
 DATABASE_URL ?= postgres://studio:studio@localhost:5432/backend_kit?sslmode=disable
 export DATABASE_URL
 

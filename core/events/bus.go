@@ -1,17 +1,3 @@
-// Package events provides a minimal in-process event dispatcher.
-//
-// Rules of use (see the technical specification):
-//   - event names are past tense facts: UserRegistered, OrderPlaced;
-//   - publish only after the state change is committed;
-//   - handlers must be idempotent when a repeat is possible;
-//   - events are not a substitute for a synchronous call whose result is
-//     required immediately;
-//   - no broker, no outbox in this package: add transactional outbox only for
-//     events that must survive a process crash.
-//
-// Delivery is synchronous and does not spawn goroutines, so Publish returns
-// after every handler finished. Handler errors are logged and joined into the
-// returned error; there is no automatic retry in the MVP.
 package events
 
 import (
@@ -25,16 +11,12 @@ import (
 	"github.com/Night565/backend_kit/core/logger"
 )
 
-// Event is a fact that has already happened.
 type Event interface {
 	EventName() string
 }
 
-// Handler reacts to an event. It must be idempotent.
 type Handler func(ctx context.Context, event Event) error
 
-// Bus dispatches events to in-process subscribers. It is safe for concurrent
-// use, including subscribing while events are published.
 type Bus struct {
 	mu     sync.RWMutex
 	nextID uint64
@@ -47,8 +29,6 @@ type subscription struct {
 	handler Handler
 }
 
-// NewBus builds a bus. A nil logger discards handler errors; pass the
-// application logger in production.
 func NewBus(log *slog.Logger) *Bus {
 	if log == nil {
 		log = logger.Nop()
@@ -59,8 +39,6 @@ func NewBus(log *slog.Logger) *Bus {
 	}
 }
 
-// Subscribe registers a handler for an event name. The returned function
-// removes the subscription and is safe to call more than once.
 func (b *Bus) Subscribe(name string, handler Handler) (func(), error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -100,9 +78,6 @@ func (b *Bus) unsubscribe(name string, id uint64) {
 	b.subs[name] = remaining
 }
 
-// Publish delivers event to every current subscriber of its name. Handlers run
-// sequentially in subscription order. All handlers are invoked even when an
-// earlier one fails; the joined error reports each failure.
 func (b *Bus) Publish(ctx context.Context, event Event) error {
 	if event == nil {
 		return fmt.Errorf("events: event is nil")

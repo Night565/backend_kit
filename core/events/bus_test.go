@@ -83,7 +83,7 @@ func TestUnsubscribe(t *testing.T) {
 		t.Fatalf("publish: %v", err)
 	}
 	unsubscribe()
-	unsubscribe() // must be safe to call twice
+	unsubscribe()
 	if err := bus.Publish(context.Background(), event); err != nil {
 		t.Fatalf("publish: %v", err)
 	}

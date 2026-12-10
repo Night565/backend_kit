@@ -1,6 +1,3 @@
-// Package database owns the PostgreSQL connection pool and the transaction
-// primitives shared by modules. It deliberately stays thin: queries belong to
-// module repositories, not to core.
 package database
 
 import (
@@ -11,11 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Open creates a pgxpool, applies the configured limits and verifies
-// connectivity with a ping bounded by ConnectTimeout.
-//
-// The pool is not tied to ctx after Open returns; callers own its lifetime and
-// must call Close.
 func Open(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -54,8 +46,6 @@ func Open(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Ping checks connectivity with the given timeout. It is suitable for a
-// readiness probe.
 func Ping(ctx context.Context, pool *pgxpool.Pool, timeout time.Duration) error {
 	pingCtx := ctx
 	if timeout > 0 {

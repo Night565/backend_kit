@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// CORSConfig describes the cross-origin policy. Origins are matched exactly.
-// Wildcard origins must not be combined with credentials.
 type CORSConfig struct {
 	AllowedOrigins   []string
 	AllowedMethods   []string
@@ -36,8 +34,6 @@ var defaultCORSHeaders = []string{
 	"X-Request-Id",
 }
 
-// CORS builds a middleware enforcing cfg. It returns an error for an unsafe
-// configuration such as wildcard origins with credentials.
 func CORS(cfg CORSConfig) (func(http.Handler) http.Handler, error) {
 	wildcard := false
 	allowed := make(map[string]struct{}, len(cfg.AllowedOrigins))
@@ -79,8 +75,7 @@ func CORS(cfg CORSConfig) (func(http.Handler) http.Handler, error) {
 
 			if !wildcard {
 				if _, ok := allowed[origin]; !ok {
-					// Not an allowed origin: continue without CORS headers so
-					// the browser blocks the response.
+
 					next.ServeHTTP(w, r)
 					return
 				}

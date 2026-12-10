@@ -8,8 +8,6 @@ import (
 	coreconfig "github.com/Night565/backend_kit/core/config"
 )
 
-// Config is the configuration of the company-site example application. Only
-// the parts a module needs are passed to that module.
 type Config struct {
 	App struct {
 		Name     string `yaml:"name" env:"APP_NAME" validate:"required"`
@@ -34,15 +32,10 @@ type Config struct {
 	} `yaml:"cors"`
 }
 
-// Load reads config.yaml (or CONFIG_FILE) and applies environment overrides.
-// When no file exists the configuration is built from environment variables
-// only, which is how production deployments usually run.
 func Load() (*Config, error) {
 	return coreconfig.Load[Config](coreconfig.Options{File: configFile()})
 }
 
-// DSN resolves the database URL from the environment variable named in the
-// configuration. The value stays a config.Secret, so it is redacted in logs.
 func (c *Config) DSN() (coreconfig.Secret, error) {
 	return coreconfig.SecretFromEnv(c.Postgres.DSNEnv)
 }

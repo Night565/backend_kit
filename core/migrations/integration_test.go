@@ -31,7 +31,7 @@ func TestMigrationsLifecycle(t *testing.T) {
 		_, _ = db.ExecContext(context.Background(), "DROP TABLE IF EXISTS "+historyTable)
 		_, _ = db.ExecContext(context.Background(), "DROP TABLE IF EXISTS kit_migrations_test")
 	})
-	// Start from a clean target table even if a previous run crashed.
+
 	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS kit_migrations_test"); err != nil {
 		t.Fatalf("reset target table: %v", err)
 	}
@@ -54,7 +54,6 @@ func TestMigrationsLifecycle(t *testing.T) {
 		t.Fatalf("path = %q", applied[0].Path)
 	}
 
-	// A second Up is a no-op.
 	again, err := runner.Up(ctx)
 	if err != nil {
 		t.Fatalf("second Up: %v", err)

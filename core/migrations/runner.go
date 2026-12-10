@@ -1,9 +1,3 @@
-// Package migrations wraps pressly/goose so that every application and module
-// uses the same SQL-first migration runner.
-//
-// Migrations are embedded in the binary (or read from disk in development) and
-// are applied by a separate command during release, never automatically on
-// application start.
 package migrations
 
 import (
@@ -21,22 +15,18 @@ import (
 	"github.com/Night565/backend_kit/core/logger"
 )
 
-// Config controls the migration runner.
 type Config struct {
-	// TableName is the goose history table. Defaults to goose_db_version.
 	TableName string
-	// Verbose logs every migration action emitted by goose.
+
 	Verbose bool
 }
 
-// Applied describes one migration that was applied or rolled back.
 type Applied struct {
 	Version  int64
 	Path     string
 	Duration time.Duration
 }
 
-// Status describes a migration known to the runner.
 type Status struct {
 	Version   int64
 	Path      string
@@ -44,7 +34,6 @@ type Status struct {
 	AppliedAt time.Time
 }
 
-// Runner applies migrations from an fs.FS rooted at the migrations directory.
 type Runner struct {
 	provider *goose.Provider
 	log      *slog.Logger
@@ -52,10 +41,6 @@ type Runner struct {
 
 var tableNamePattern = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
 
-// New builds a runner. fsys must be rooted at the directory that contains the
-// .sql migration files, for example fs.Sub(embedded, "migrations"). When the
-// filesystem contains no migrations, the runner becomes a no-op so applications
-// without modules still start.
 func New(db *sql.DB, fsys fs.FS, cfg Config, log *slog.Logger) (*Runner, error) {
 	if db == nil {
 		return nil, fmt.Errorf("migrations: database handle is required")
@@ -88,7 +73,6 @@ func New(db *sql.DB, fsys fs.FS, cfg Config, log *slog.Logger) (*Runner, error) 
 	return &Runner{provider: provider, log: log}, nil
 }
 
-// Up applies all pending migrations in version order.
 func (r *Runner) Up(ctx context.Context) ([]Applied, error) {
 	if r.provider == nil {
 		return nil, nil
@@ -100,7 +84,6 @@ func (r *Runner) Up(ctx context.Context) ([]Applied, error) {
 	return r.convert(results), nil
 }
 
-// Down rolls back the most recent migration.
 func (r *Runner) Down(ctx context.Context) (*Applied, error) {
 	if r.provider == nil {
 		return nil, nil
@@ -114,8 +97,6 @@ func (r *Runner) Down(ctx context.Context) (*Applied, error) {
 	return &applied, nil
 }
 
-// Status returns every migration known to the filesystem with its applied
-// state.
 func (r *Runner) Status(ctx context.Context) ([]Status, error) {
 	if r.provider == nil {
 		return nil, nil
@@ -136,7 +117,6 @@ func (r *Runner) Status(ctx context.Context) ([]Status, error) {
 	return out, nil
 }
 
-// Version returns the current database migration version.
 func (r *Runner) Version(ctx context.Context) (int64, error) {
 	if r.provider == nil {
 		return 0, nil
@@ -148,7 +128,6 @@ func (r *Runner) Version(ctx context.Context) (int64, error) {
 	return version, nil
 }
 
-// HasPending reports whether migrations remain to be applied.
 func (r *Runner) HasPending(ctx context.Context) (bool, error) {
 	if r.provider == nil {
 		return false, nil
@@ -181,8 +160,6 @@ func toApplied(result *goose.MigrationResult) Applied {
 	}
 }
 
-// gooseLogger adapts goose output to slog. Fatalf must never terminate the
-// process; the provider returns errors to the caller instead.
 type gooseLogger struct {
 	log *slog.Logger
 }

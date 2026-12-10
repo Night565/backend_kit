@@ -1,9 +1,3 @@
-// Package httpx contains the HTTP infrastructure shared by applications and
-// modules: a server with graceful shutdown, common middleware, the JSON
-// response contract and health endpoints.
-//
-// Modules expose plain net/http handlers; this package never requires a module
-// to depend on chi.
 package httpx
 
 import (
@@ -15,12 +9,10 @@ import (
 	"github.com/Night565/backend_kit/core/logger"
 )
 
-// envelope wraps successful responses in a consistent shape.
 type envelope struct {
 	Data any `json:"data"`
 }
 
-// errorEnvelope is the stable error contract from the technical specification.
 type errorEnvelope struct {
 	Error errorPayload `json:"error"`
 }
@@ -32,7 +24,6 @@ type errorPayload struct {
 	Details   []apperrors.Detail `json:"details,omitempty"`
 }
 
-// WriteJSON writes a successful response as {"data": ...}.
 func WriteJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
@@ -41,25 +32,18 @@ func WriteJSON(w http.ResponseWriter, status int, data any) {
 	}
 }
 
-// NoContent writes a 204 response without a body.
 func NoContent(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// NotFound writes the standard 404 response for an unknown route.
 func NotFound(w http.ResponseWriter, r *http.Request) {
 	WriteError(w, r, apperrors.NotFound("Resource not found"))
 }
 
-// MethodNotAllowed writes the standard 405 response for a known route with an
-// unsupported method.
 func MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 	WriteError(w, r, apperrors.New(apperrors.CodeMethodNotAllowed, ""))
 }
 
-// WriteError writes an error response using the application error contract.
-// Internal errors are logged with their cause; clients only receive a safe
-// message and the request ID.
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	appErr, ok := apperrors.From(err)
 	if !ok {

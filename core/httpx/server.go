@@ -12,19 +12,17 @@ import (
 	"github.com/Night565/backend_kit/core/logger"
 )
 
-// ServerConfig controls the HTTP server and its timeouts.
 type ServerConfig struct {
-	// Addr is the listen address, for example ":8080".
 	Addr string `yaml:"addr" env:"ADDR"`
-	// ReadHeaderTimeout bounds reading request headers. Defaults to 5s.
+
 	ReadHeaderTimeout time.Duration `yaml:"read_header_timeout" env:"READ_HEADER_TIMEOUT"`
-	// ReadTimeout bounds reading the whole request. Defaults to 15s.
+
 	ReadTimeout time.Duration `yaml:"read_timeout" env:"READ_TIMEOUT"`
-	// WriteTimeout bounds writing the response. Defaults to 30s.
+
 	WriteTimeout time.Duration `yaml:"write_timeout" env:"WRITE_TIMEOUT"`
-	// IdleTimeout bounds keep-alive connections. Defaults to 60s.
+
 	IdleTimeout time.Duration `yaml:"idle_timeout" env:"IDLE_TIMEOUT"`
-	// ShutdownTimeout bounds graceful shutdown. Defaults to 10s.
+
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout" env:"SHUTDOWN_TIMEOUT"`
 }
 
@@ -65,15 +63,12 @@ func (c ServerConfig) withDefaults() ServerConfig {
 	return c
 }
 
-// Server wraps net/http with sane timeouts and graceful shutdown.
 type Server struct {
 	cfg  ServerConfig
 	http *http.Server
 	log  *slog.Logger
 }
 
-// NewServer builds a server. The handler is usually a chi router composed by
-// the application; modules expose plain http.Handler values.
 func NewServer(cfg ServerConfig, handler http.Handler, log *slog.Logger) (*Server, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -100,11 +95,8 @@ func NewServer(cfg ServerConfig, handler http.Handler, log *slog.Logger) (*Serve
 	}, nil
 }
 
-// Addr returns the configured listen address.
 func (s *Server) Addr() string { return s.cfg.Addr }
 
-// Run listens on the configured address and serves until ctx is canceled.
-// Cancellation triggers a graceful shutdown bounded by ShutdownTimeout.
 func (s *Server) Run(ctx context.Context) error {
 	listener, err := net.Listen("tcp", s.cfg.Addr)
 	if err != nil {
@@ -113,8 +105,6 @@ func (s *Server) Run(ctx context.Context) error {
 	return s.Serve(ctx, listener)
 }
 
-// Serve serves on an existing listener. It is useful for tests and for
-// deployments that create the listener themselves.
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 	serveErr := make(chan error, 1)
 	go func() {
@@ -137,7 +127,7 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 		defer cancel()
 
 		if err := s.http.Shutdown(shutdownCtx); err != nil {
-			// Force-close remaining connections so the process can exit.
+
 			_ = s.http.Close()
 			return fmt.Errorf("httpx: graceful shutdown: %w", err)
 		}

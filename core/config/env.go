@@ -12,9 +12,6 @@ var (
 	timeType     = reflect.TypeOf(time.Time{})
 )
 
-// applyEnv walks a configuration struct and overrides fields that carry an
-// "env" tag. Nested structs are visited recursively; nil pointers are left
-// untouched so optional sections stay absent.
 func applyEnv(value reflect.Value, prefix string, lookup func(string) (string, bool)) error {
 	switch value.Kind() {
 	case reflect.Ptr:
@@ -30,7 +27,7 @@ func applyEnv(value reflect.Value, prefix string, lookup func(string) (string, b
 		}
 		for i := 0; i < typ.NumField(); i++ {
 			field := typ.Field(i)
-			if field.PkgPath != "" { // unexported
+			if field.PkgPath != "" {
 				continue
 			}
 			fieldValue := value.Field(i)

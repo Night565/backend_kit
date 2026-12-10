@@ -11,8 +11,6 @@ import (
 	"github.com/Night565/backend_kit/core/migrations"
 )
 
-// offlineDB returns a database handle that is never connected. It is enough for
-// constructing the goose provider.
 func offlineDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db, err := database.OpenSQL("postgres://user:pass@127.0.0.1:1/offline")

@@ -6,12 +6,8 @@ import (
 	"strings"
 )
 
-// redactedValue replaces any attribute that looks like a secret.
 const redactedValue = "[REDACTED]"
 
-// sensitiveParts are matched against normalized attribute keys. Matching is
-// intentionally broad: over-redacting a log line is harmless, leaking a
-// credential is not.
 var sensitiveParts = []string{
 	"password",
 	"passwd",
@@ -26,7 +22,6 @@ var sensitiveParts = []string{
 	"connectionstring",
 }
 
-// redactHandler wraps another handler and strips sensitive attributes.
 type redactHandler struct {
 	handler slog.Handler
 }
@@ -62,8 +57,7 @@ func redactAttr(attr slog.Attr) slog.Attr {
 	}
 
 	value := attr.Value.Resolve()
-	// A slog.Attr passed as a value (for example "request", slog.Group(...))
-	// arrives wrapped in an Any value; unwrap it so its children are redacted.
+
 	if value.Kind() == slog.KindAny {
 		if nested, ok := value.Any().(slog.Attr); ok {
 			value = nested.Value.Resolve()

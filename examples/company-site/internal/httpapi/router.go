@@ -16,9 +16,6 @@ import (
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-// NewRouter composes the application router from core middleware and handlers.
-// Modules in a real application would be mounted the same way via
-// router.Mount("/api/v1/<module>", module.Handler()).
 func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool) (http.Handler, error) {
 	router := chi.NewRouter()
 	router.Use(httpx.RequestID(log))

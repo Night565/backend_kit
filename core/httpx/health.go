@@ -9,7 +9,6 @@ import (
 	"github.com/Night565/backend_kit/core/logger"
 )
 
-// Check is a readiness dependency check, typically a database ping.
 type Check struct {
 	Name    string
 	Check   func(ctx context.Context) error
@@ -28,11 +27,6 @@ type healthCheck struct {
 	Status string `json:"status"`
 }
 
-// Health returns a handler serving /health/live and /health/ready.
-//
-// Liveness never touches dependencies; it only proves the process is running.
-// Readiness runs every check in parallel and returns 503 when any of them fail.
-// Mount it with router.Mount("/", httpx.Health(...)).
 func Health(checks ...Check) http.Handler {
 	mux := http.NewServeMux()
 
@@ -81,9 +75,6 @@ func Health(checks ...Check) http.Handler {
 		WriteJSON(w, status, report)
 	})
 
-	// The handler is usually mounted at "/" so that /health/live and
-	// /health/ready live at the root. Keep the whole router on the standard
-	// error contract instead of falling back to net/http's plain text.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/health/live", "/health/ready":

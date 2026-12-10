@@ -14,9 +14,6 @@ import (
 	"github.com/Night565/backend_kit/examples/company-site/internal/httpapi"
 )
 
-// Run wires dependencies explicitly. This function is the composition root of
-// the example: every dependency is created here and passed down, nothing is
-// resolved from globals.
 func Run(ctx context.Context, cfg *appconfig.Config) error {
 	log, err := logger.New(logger.Config{
 		Level:  cfg.Log.Level,
@@ -42,7 +39,6 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	}
 	defer pool.Close()
 
-	// The bus is ready for module events; the example has no subscribers yet.
 	bus := events.NewBus(log)
 	_ = bus
 

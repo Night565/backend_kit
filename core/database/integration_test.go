@@ -14,8 +14,6 @@ import (
 	"github.com/Night565/backend_kit/core/database"
 )
 
-// openTestPool connects to the database from TEST_DATABASE_URL and skips the
-// test when it is not configured. Run it with `make test-integration`.
 func openTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")

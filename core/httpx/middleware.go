@@ -15,15 +15,10 @@ import (
 	"github.com/Night565/backend_kit/core/logger"
 )
 
-// RequestIDHeader is the header used to propagate the request ID.
 const RequestIDHeader = "X-Request-Id"
 
-// requestIDPattern accepts client-supplied IDs that are safe to log and echo.
-// Anything else is replaced with a generated UUID.
 var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
-// RequestID assigns a request ID, stores it in the context, exposes it in the
-// response header and attaches it to the request logger.
 func RequestID(base *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,8 +34,6 @@ func RequestID(base *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// Recover converts panics into the standard 500 error response. It never
-// exposes the panic value or stack trace to the client.
 func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -52,8 +45,7 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 				if recovered == nil {
 					return
 				}
-				// http.ErrAbortHandler is a deliberate abort; let net/http
-				// suppress the response and stack trace.
+
 				if recovered == http.ErrAbortHandler {
 					panic(recovered)
 				}
@@ -77,8 +69,6 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// recoverWriter tracks whether a handler already started the response so a
-// late panic cannot append a second body.
 type recoverWriter struct {
 	http.ResponseWriter
 	wroteHeader bool
@@ -106,8 +96,6 @@ func (w *recoverWriter) Flush() {
 	}
 }
 
-// AccessLog logs one line per request after it completes. Query strings are
-// deliberately omitted because they may contain tokens.
 func AccessLog(base *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -145,8 +133,6 @@ func AccessLog(base *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// SecurityHeaders sets conservative API defaults. Headers already set by a
-// handler are preserved, so applications can override them.
 func SecurityHeaders() func(http.Handler) http.Handler {
 	headers := map[string]string{
 		"X-Content-Type-Options":     "nosniff",
@@ -167,7 +153,6 @@ func SecurityHeaders() func(http.Handler) http.Handler {
 	}
 }
 
-// Chain applies middleware so that the first argument is the outermost layer.
 func Chain(middleware ...func(http.Handler) http.Handler) func(http.Handler) http.Handler {
 	return func(final http.Handler) http.Handler {
 		for i := len(middleware) - 1; i >= 0; i-- {
@@ -177,7 +162,6 @@ func Chain(middleware ...func(http.Handler) http.Handler) func(http.Handler) htt
 	}
 }
 
-// responseRecorder captures the status code and response size.
 type responseRecorder struct {
 	http.ResponseWriter
 	status int
@@ -200,25 +184,18 @@ func (w *responseRecorder) Write(data []byte) (int, error) {
 	return n, err
 }
 
-// StatusCode reports the status written so far, or zero.
 func (w *responseRecorder) StatusCode() int { return w.status }
 
-// Bytes reports the number of body bytes written.
 func (w *responseRecorder) Bytes() int { return w.bytes }
 
-// Unwrap exposes the underlying writer to http.ResponseController.
 func (w *responseRecorder) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// Flush forwards flushing for streaming responses.
 func (w *responseRecorder) Flush() {
 	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
 }
 
-// clientIP extracts the remote address. Proxy headers are intentionally not
-// trusted by default; deployments behind a known proxy can add their own
-// middleware.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

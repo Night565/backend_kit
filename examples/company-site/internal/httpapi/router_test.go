@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Night565/backend_kit/core/httpx/prommetrics"
 	"github.com/Night565/backend_kit/core/logger"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
@@ -17,7 +18,7 @@ func TestRouterServesPingAndHealth(t *testing.T) {
 	cfg.App.Name = "company-site"
 	cfg.App.Env = "development"
 
-	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil)
+	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil)
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
@@ -49,7 +50,29 @@ func TestRouterRejectsInvalidCORS(t *testing.T) {
 	cfg := &appconfig.Config{}
 	cfg.CORS.AllowedOrigins = []string{" "}
 
-	if _, err := httpapi.NewRouter(cfg, logger.Nop(), nil); err == nil {
+	if _, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil); err == nil {
 		t.Fatal("expected an error for an empty CORS origin list")
+	}
+}
+
+func TestRouterServesMetrics(t *testing.T) {
+	cfg := &appconfig.Config{}
+	metrics := prommetrics.New()
+
+	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, metrics)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v1/ping", nil))
+
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	if !strings.Contains(recorder.Body.String(), "kit_http_requests_total") {
+		t.Fatalf("metrics are missing: %s", recorder.Body.String())
 	}
 }

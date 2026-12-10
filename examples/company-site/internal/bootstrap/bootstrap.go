@@ -8,6 +8,7 @@ import (
 	"github.com/Night565/backend_kit/core/database"
 	"github.com/Night565/backend_kit/core/events"
 	"github.com/Night565/backend_kit/core/httpx"
+	"github.com/Night565/backend_kit/core/httpx/prommetrics"
 	"github.com/Night565/backend_kit/core/logger"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
@@ -42,7 +43,9 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	bus := events.NewBus(log)
 	_ = bus
 
-	router, err := httpapi.NewRouter(cfg, log, pool)
+	metrics := prommetrics.New()
+
+	router, err := httpapi.NewRouter(cfg, log, pool, metrics)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}

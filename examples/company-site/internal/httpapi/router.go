@@ -12,13 +12,20 @@ import (
 	"github.com/Night565/backend_kit/core/database"
 	apperrors "github.com/Night565/backend_kit/core/errors"
 	"github.com/Night565/backend_kit/core/httpx"
+	"github.com/Night565/backend_kit/core/httpx/prommetrics"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool) (http.Handler, error) {
+func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics) (http.Handler, error) {
 	router := chi.NewRouter()
 	router.Use(httpx.RequestID(log))
+	if metrics != nil {
+		router.Use(httpx.MetricsMiddleware(httpx.MetricsConfig{
+			Metrics:   metrics,
+			RouteFunc: chiRoute,
+		}))
+	}
 	router.Use(httpx.Recover(log))
 	router.Use(httpx.AccessLog(log))
 	router.Use(httpx.SecurityHeaders())
@@ -32,6 +39,10 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool) (htt
 			return nil, err
 		}
 		router.Use(cors)
+	}
+
+	if metrics != nil {
+		router.Get("/metrics", metrics.Handler().ServeHTTP)
 	}
 
 	router.Mount("/", httpx.Health(httpx.Check{
@@ -52,6 +63,15 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool) (htt
 
 func pingHandler(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"message": "pong"})
+}
+
+func chiRoute(r *http.Request) string {
+	if routeContext := chi.RouteContext(r.Context()); routeContext != nil {
+		if pattern := routeContext.RoutePattern(); pattern != "" {
+			return pattern
+		}
+	}
+	return "unmatched"
 }
 
 type demoItem struct {

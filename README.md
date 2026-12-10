@@ -33,6 +33,7 @@ curl localhost:8080/api/v1/ping
 curl localhost:8080/api/v1/demo/items
 curl localhost:8080/health/live
 curl localhost:8080/health/ready
+curl localhost:8080/openapi.yaml
 ```
 
 Остановка — `Ctrl+C` (graceful shutdown) и `make down` для базы.
@@ -52,6 +53,7 @@ core/
   validation/   # обёртка над validator/v10
 examples/
   company-site/ # вертикальный срез: конфиг, БД, роутер, миграция, CLI
+    api/        # OpenAPI-спека демо
 docs/
   architecture/ # обзор архитектуры
   decisions/    # ADR
@@ -167,4 +169,5 @@ router.Use(httpx.Tracing(httpx.TracingConfig{
   [ошибки](docs/decisions/0004-error-contract.md),
   [события](docs/decisions/0005-events.md),
   [логирование](docs/decisions/0006-logging.md),
-  [конфигурация](docs/decisions/0007-configuration.md)
+  [конфигурация](docs/decisions/0007-configuration.md),
+  [OpenAPI](docs/decisions/0015-openapi-contract.md)

@@ -131,7 +131,6 @@ Domain. Compose root — в клиентском приложении, не в C
 ## HTTP
 
 Порядок middleware в приложении:
-
 ```text
 RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
           -> MaxBodyBytes -> SecurityHeaders -> CORS -> router -> handler
@@ -171,6 +170,12 @@ RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
 - CORS — точный список origins; wildcard с credentials запрещён.
 - Пагинация — только через `httpx.ParsePage`/`httpx.WritePage`; `limit`
   ограничивается сверху, cursor непрозрачен и не интерпретируется в core.
+- API-контракт демо — `examples/company-site/api/openapi.yaml`; спека
+  встраивается и отдаётся по `/openapi.yaml`. При изменении маршрута, DTO,
+  статуса или кода ошибки обновляй спеку: контрактный тест сверяет chi-маршруты
+  со спекой и валидирует её через kin-openapi.
+- Новые модули документируют свои endpoints отдельным OpenAPI-фрагментом или
+  разделом в `docs/modules/`; не дублируй коды ошибок, используй enum из core.
 - Метрики — через `MetricsMiddleware` и `prommetrics`; route label не должен
   содержать сырой путь с идентификаторами (кардинальность).
 - Метрики пула — через `pgxmetrics`; метрики лимитера и идемпотентности — через

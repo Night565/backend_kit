@@ -14,6 +14,7 @@ import (
 	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/core/httpx/prommetrics"
 
+	"github.com/Night565/backend_kit/examples/company-site/api"
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
@@ -46,6 +47,7 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	if metrics != nil {
 		router.Get("/metrics", metrics.Handler().ServeHTTP)
 	}
+	router.Get("/openapi.yaml", openAPISpecHandler)
 
 	router.Mount("/", httpx.Health(httpx.Check{
 		Name:    "postgres",
@@ -81,6 +83,12 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 
 func pingHandler(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"message": "pong"})
+}
+
+func openAPISpecHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(api.Spec)
 }
 
 func chiRoute(r *http.Request) string {

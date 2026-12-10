@@ -55,6 +55,8 @@ CQRS-lite: папки `commands`/`queries` используются там, гд
 - Модуль возвращает `http.Handler`; приложение монтирует его с версией API:
   `router.Mount("/api/v1/auth", authModule.Handler())`.
 - Модульные middleware — обычные `func(http.Handler) http.Handler`.
+- Модуль документирует свои endpoints OpenAPI-фрагментом или разделом в
+  `docs/modules/`; коды ошибок берутся из `core/errors`.
 
 ## Данные
 

@@ -35,7 +35,7 @@ Core содержит только технические примитивы, п
 | `core/validation` | validator/v10 → единый формат field errors |
 | `core/config` | YAML + env, строгая валидация, redacted secrets |
 | `core/logger` | slog, уровни, редакция секретов, request ID |
-| `core/database` | pgxpool, DBTX, транзакции, классы ошибок PostgreSQL |
+| `core/database` | pgxpool, DBTX, транзакции, классы ошибок PostgreSQL, метрики пула |
 | `core/httpx` | server, middleware, JSON-контракт, CORS, health |
 | `core/events` | синхронный in-process dispatcher |
 | `core/migrations` | goose runner поверх embedded FS |
@@ -72,11 +72,15 @@ modules/auth/
 ## Поток запроса
 
 ```text
-RequestID → Recover → AccessLog → SecurityHeaders → CORS → router → module handler
+RequestID → RealIP → Tracing → Metrics → AccessLog → Recover → Timeout → SecurityHeaders → CORS → router → module handler
 ```
 
 - Request ID генерируется или принимается только в безопасном формате, попадает в
   контекст, ответ и логи.
+- Метрики HTTP, пула БД, rate limit и идемпотентности опциональны: без
+  `prommetrics`/`pgxmetrics` они не создаются и не занимают память.
+- Tracing опционален: без переданного OTel provider middleware ничего не делает;
+  при включении `trace_id`/`span_id` попадают в логи.
 - Паника превращается в 500 с безопасным телом; stack trace остаётся в логах.
 - Ошибки модулей уже имеют код и статус, `httpx.WriteError` только сериализует их.
 

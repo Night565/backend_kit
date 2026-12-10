@@ -23,6 +23,9 @@ func TestNewServerValidation(t *testing.T) {
 	if _, err := httpx.NewServer(httpx.ServerConfig{Addr: ":0", ReadTimeout: -time.Second}, handler, logger.Nop()); err == nil {
 		t.Fatal("expected an error for a negative timeout")
 	}
+	if _, err := httpx.NewServer(httpx.ServerConfig{Addr: ":0", MaxHeaderBytes: -1}, handler, logger.Nop()); err == nil {
+		t.Fatal("expected an error for a negative header limit")
+	}
 }
 
 func TestServerServesAndShutsDownGracefully(t *testing.T) {
@@ -59,7 +62,7 @@ func TestServerServesAndShutsDownGracefully(t *testing.T) {
 		cancel()
 		t.Fatalf("request: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}

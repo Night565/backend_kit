@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -100,5 +101,161 @@ func TestMigrationsLifecycle(t *testing.T) {
 	}
 	if exists {
 		t.Fatal("Down did not drop the target table")
+	}
+}
+
+func TestMigrationsMultiSource(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	db, err := database.OpenSQL(dsn)
+	if err != nil {
+		t.Fatalf("open sql: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	ctx := context.Background()
+	historyTable := fmt.Sprintf("kit_goose_%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), "DROP TABLE IF EXISTS "+historyTable)
+		_, _ = db.ExecContext(context.Background(), "DROP TABLE IF EXISTS kit_app_test")
+		_, _ = db.ExecContext(context.Background(), "DROP TABLE IF EXISTS kit_plugin_test")
+	})
+	_, _ = db.ExecContext(ctx, "DROP TABLE IF EXISTS kit_app_test")
+	_, _ = db.ExecContext(ctx, "DROP TABLE IF EXISTS kit_plugin_test")
+
+	runner, err := migrations.NewMulti(db, []migrations.Source{
+		{Name: "app", FS: os.DirFS("testdata/app")},
+		{Name: "plugin", FS: os.DirFS("testdata/plugin")},
+	}, migrations.Config{TableName: historyTable}, logger.Nop())
+	if err != nil {
+		t.Fatalf("NewMulti: %v", err)
+	}
+
+	applied, err := runner.Up(ctx)
+	if err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	if len(applied) != 2 {
+		t.Fatalf("applied = %d", len(applied))
+	}
+	if applied[0].Version != 1 || applied[1].Version != 1000 {
+		t.Fatalf("versions = %d, %d", applied[0].Version, applied[1].Version)
+	}
+
+	for _, table := range []string{"kit_app_test", "kit_plugin_test"} {
+		var exists bool
+		if err := db.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
+			t.Fatalf("check %s: %v", table, err)
+		}
+		if !exists {
+			t.Fatalf("table %s was not created", table)
+		}
+	}
+
+	statuses, err := runner.Status(ctx)
+	if err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	if len(statuses) != 2 {
+		t.Fatalf("statuses = %d", len(statuses))
+	}
+
+	rolledBack, err := runner.Down(ctx)
+	if err != nil {
+		t.Fatalf("Down: %v", err)
+	}
+	if rolledBack == nil || rolledBack.Version != 1000 {
+		t.Fatalf("rolled back = %+v", rolledBack)
+	}
+
+	var exists bool
+	if err := db.QueryRowContext(ctx, "SELECT to_regclass('kit_plugin_test') IS NOT NULL").Scan(&exists); err != nil {
+		t.Fatalf("check plugin table: %v", err)
+	}
+	if exists {
+		t.Fatal("Down did not roll back the plugin migration")
+	}
+	if err := db.QueryRowContext(ctx, "SELECT to_regclass('kit_app_test') IS NOT NULL").Scan(&exists); err != nil {
+		t.Fatalf("check app table: %v", err)
+	}
+	if !exists {
+		t.Fatal("Down rolled back the app migration")
+	}
+}
+
+func TestMigrationsLockPreventsConcurrentApply(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	db, err := database.OpenSQL(dsn)
+	if err != nil {
+		t.Fatalf("open sql: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	ctx := context.Background()
+	historyTable := fmt.Sprintf("kit_goose_%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), "DROP TABLE IF EXISTS "+historyTable)
+		_, _ = db.ExecContext(context.Background(), "DROP TABLE IF EXISTS kit_lock_test")
+	})
+	_, _ = db.ExecContext(ctx, "DROP TABLE IF EXISTS kit_lock_test")
+
+	newRunner := func() *migrations.Runner {
+		runner, err := migrations.New(db, os.DirFS("testdata/lock"), migrations.Config{
+			TableName:     historyTable,
+			LockTimeout:   5 * time.Second,
+			UnlockTimeout: 5 * time.Second,
+		}, logger.Nop())
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		return runner
+	}
+
+	first := newRunner()
+	second := newRunner()
+
+	var (
+		wg      sync.WaitGroup
+		results [2][]migrations.Applied
+		errs    [2]error
+		start   = make(chan struct{})
+	)
+
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		results[0], errs[0] = first.Up(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		results[1], errs[1] = second.Up(ctx)
+	}()
+	close(start)
+	wg.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("runner %d: %v", i, err)
+		}
+	}
+	if total := len(results[0]) + len(results[1]); total != 1 {
+		t.Fatalf("applied total = %d", total)
+	}
+
+	var exists bool
+	if err := db.QueryRowContext(ctx, "SELECT to_regclass('kit_lock_test') IS NOT NULL").Scan(&exists); err != nil {
+		t.Fatalf("check table: %v", err)
+	}
+	if !exists {
+		t.Fatal("migration did not create the table")
 	}
 }

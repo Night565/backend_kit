@@ -1,6 +1,8 @@
 package httpx
 
 import (
+	"context"
+	stderrors "errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -38,7 +40,7 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			requestID := logger.RequestID(r.Context())
-			tracker := &recoverWriter{ResponseWriter: w}
+			tracker := &trackingWriter{ResponseWriter: w}
 
 			defer func() {
 				recovered := recover()
@@ -46,7 +48,7 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 					return
 				}
 
-				if recovered == http.ErrAbortHandler {
+				if err, ok := recovered.(error); ok && stderrors.Is(err, http.ErrAbortHandler) {
 					panic(recovered)
 				}
 
@@ -69,30 +71,63 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-type recoverWriter struct {
+type trackingWriter struct {
 	http.ResponseWriter
 	wroteHeader bool
 }
 
-func (w *recoverWriter) WriteHeader(code int) {
+func (w *trackingWriter) WriteHeader(code int) {
 	if !w.wroteHeader {
 		w.wroteHeader = true
 	}
 	w.ResponseWriter.WriteHeader(code)
 }
 
-func (w *recoverWriter) Write(data []byte) (int, error) {
+func (w *trackingWriter) Write(data []byte) (int, error) {
 	if !w.wroteHeader {
 		w.WriteHeader(http.StatusOK)
 	}
 	return w.ResponseWriter.Write(data)
 }
 
-func (w *recoverWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *trackingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-func (w *recoverWriter) Flush() {
+func (w *trackingWriter) Flush() {
 	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
+	}
+}
+
+func Timeout(timeout time.Duration) func(http.Handler) http.Handler {
+	if timeout <= 0 {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), timeout)
+			defer cancel()
+
+			tracker := &trackingWriter{ResponseWriter: w}
+			next.ServeHTTP(tracker, r.WithContext(ctx))
+
+			if tracker.wroteHeader {
+				return
+			}
+			if ctx.Err() == context.DeadlineExceeded {
+				WriteError(w, r, apperrors.RequestTimeout(""))
+			}
+		})
+	}
+}
+
+func MaxBodyBytes(limit int64) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if limit > 0 && r.Body != nil {
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
+			}
+			next.ServeHTTP(w, r)
+		})
 	}
 }
 
@@ -127,20 +162,62 @@ func AccessLog(base *slog.Logger) func(http.Handler) http.Handler {
 				"status", status,
 				"bytes", recorder.Bytes(),
 				"duration_ms", time.Since(start).Milliseconds(),
-				"remote_ip", clientIP(r),
+				"remote_ip", RequestIP(r),
 			)
 		})
 	}
 }
 
-func SecurityHeaders() func(http.Handler) http.Handler {
+type SecurityHeadersConfig struct {
+	HSTSMaxAge              time.Duration
+	HSTSIncludeSubDomains   bool
+	HSTSPreload             bool
+	ContentSecurityPolicy   string
+	FrameOptions            string
+	ReferrerPolicy          string
+	PermissionsPolicy       string
+	CrossOriginOpenerPolicy string
+}
+
+func SecurityHeaders(configs ...SecurityHeadersConfig) func(http.Handler) http.Handler {
+	cfg := SecurityHeadersConfig{}
+	if len(configs) > 0 {
+		cfg = configs[0]
+	}
+	if cfg.FrameOptions == "" {
+		cfg.FrameOptions = "DENY"
+	}
+	if cfg.ReferrerPolicy == "" {
+		cfg.ReferrerPolicy = "strict-origin-when-cross-origin"
+	}
+	if cfg.PermissionsPolicy == "" {
+		cfg.PermissionsPolicy = "camera=(), microphone=(), geolocation=()"
+	}
+	if cfg.CrossOriginOpenerPolicy == "" {
+		cfg.CrossOriginOpenerPolicy = "same-origin"
+	}
+
 	headers := map[string]string{
 		"X-Content-Type-Options":     "nosniff",
-		"X-Frame-Options":            "DENY",
-		"Referrer-Policy":            "strict-origin-when-cross-origin",
-		"Cross-Origin-Opener-Policy": "same-origin",
-		"Permissions-Policy":         "camera=(), microphone=(), geolocation=()",
+		"X-Frame-Options":            cfg.FrameOptions,
+		"Referrer-Policy":            cfg.ReferrerPolicy,
+		"Cross-Origin-Opener-Policy": cfg.CrossOriginOpenerPolicy,
+		"Permissions-Policy":         cfg.PermissionsPolicy,
 	}
+	if cfg.ContentSecurityPolicy != "" {
+		headers["Content-Security-Policy"] = cfg.ContentSecurityPolicy
+	}
+	if cfg.HSTSMaxAge > 0 {
+		value := fmt.Sprintf("max-age=%d", int(cfg.HSTSMaxAge.Seconds()))
+		if cfg.HSTSIncludeSubDomains {
+			value += "; includeSubDomains"
+		}
+		if cfg.HSTSPreload {
+			value += "; preload"
+		}
+		headers["Strict-Transport-Security"] = value
+	}
+
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			for name, value := range headers {

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/core/logger"
@@ -180,6 +181,29 @@ func TestSecurityHeadersPreserveHandlerValues(t *testing.T) {
 	}
 }
 
+func TestSecurityHeadersConfig(t *testing.T) {
+	handler := httpx.SecurityHeaders(httpx.SecurityHeadersConfig{
+		HSTSMaxAge:            365 * 24 * time.Hour,
+		HSTSIncludeSubDomains: true,
+		HSTSPreload:           true,
+		ContentSecurityPolicy: "default-src 'none'",
+		FrameOptions:          "SAMEORIGIN",
+	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if got := recorder.Header().Get("Strict-Transport-Security"); got != "max-age=31536000; includeSubDomains; preload" {
+		t.Fatalf("HSTS = %q", got)
+	}
+	if got := recorder.Header().Get("Content-Security-Policy"); got != "default-src 'none'" {
+		t.Fatalf("CSP = %q", got)
+	}
+	if got := recorder.Header().Get("X-Frame-Options"); got != "SAMEORIGIN" {
+		t.Fatalf("X-Frame-Options = %q", got)
+	}
+}
+
 func TestChainOrder(t *testing.T) {
 	var order []string
 	middleware := func(name string) func(http.Handler) http.Handler {
@@ -210,4 +234,64 @@ func TestRequestIDIsAvailableAfterMiddleware(t *testing.T) {
 		}
 	}))
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+}
+
+func TestTimeoutWritesGatewayTimeout(t *testing.T) {
+	handler := httpx.Chain(
+		httpx.RequestID(logger.Nop()),
+		httpx.Timeout(20*time.Millisecond),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if recorder.Code != http.StatusGatewayTimeout {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	if !strings.Contains(recorder.Body.String(), `"code":"request_timeout"`) {
+		t.Fatalf("unexpected body: %s", recorder.Body.String())
+	}
+}
+
+func TestTimeoutKeepsStartedResponse(t *testing.T) {
+	handler := httpx.Timeout(10 * time.Millisecond)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		<-r.Context().Done()
+	}))
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if recorder.Code != http.StatusAccepted {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+}
+
+func TestTimeoutDisabled(t *testing.T) {
+	called := false
+	handler := httpx.Timeout(0)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		_, _ = r.Context().Deadline()
+	}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if !called {
+		t.Fatal("handler was not called")
+	}
+}
+
+func TestMaxBodyBytes(t *testing.T) {
+	handler := httpx.MaxBodyBytes(16)(decodeHandler(0))
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, postJSON(`{"name":"a value longer than sixteen bytes"}`))
+
+	if recorder.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	if !strings.Contains(recorder.Body.String(), `"code":"payload_too_large"`) {
+		t.Fatalf("unexpected body: %s", recorder.Body.String())
+	}
 }

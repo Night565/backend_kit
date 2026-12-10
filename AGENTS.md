@@ -10,7 +10,7 @@
 
 - Один Go-модуль, один репозиторий. Модули — пакетные наборы внутри него.
 - Архитектура: модульный монолит + Clean Architecture + прагматичный CQRS.
-- Go 1.24.0, PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
+- Go 1.25+ (toolchain 1.25.13), PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
 - Текущее состояние: готов Core и демо `examples/company-site`. Следующий этап —
   Auth. Публичный API модулей ещё не стабилизирован (`v0.x`).
 
@@ -20,10 +20,13 @@
 ## Команды
 
 ```bash
-make check                  # gofmt + go vet + go test, обязательный минимум
+make check                  # gofmt + go vet + go test + golangci-lint
 make test                   # unit-тесты; integration пропускаются
 make test-integration       # тесты с TEST_DATABASE_URL (нужен PostgreSQL)
 make race                   # go test -race
+make lint                   # golangci-lint (нужен `make tools`)
+make vuln                   # govulncheck по вызываемому коду
+make tools                  # установить golangci-lint и govulncheck
 make build                  # сборка всех пакетов
 make run                    # демо-приложение на :8080
 make up / make down         # PostgreSQL через docker compose
@@ -106,6 +109,11 @@ Domain. Compose root — в клиентском приложении, не в C
 ## База данных и миграции
 
 - Пул `pgxpool` создаётся один раз и передаётся модулям.
+- `database.Config.StatementTimeout` задаёт `statement_timeout` для соединений
+  пула; ноль оставляет серверное значение. Миграции используют отдельный handle
+  и этот параметр не наследуют.
+- `core/database/pgxmetrics` — опциональный Prometheus collector для пула;
+  регистрируется в registry приложения, глобальный registry не используется.
 - Репозитории принимают `database.DBTX`, чтобы работать и с пулом, и с `pgx.Tx`.
 - Транзакция открывается в Application use case через `TxManager.InTx`, не в
   middleware.
@@ -113,17 +121,49 @@ Domain. Compose root — в клиентском приложении, не в C
   белого списка.
 - Миграции — SQL-first goose, embedded через `embed.FS`, запускаются отдельной
   командой. Не изменять уже применённые миграции, добавлять новую.
-- Версии миграций должны быть уникальны в приложении; имя таблицы истории можно
-  задать в `migrations.Config`.
+- Несколько источников объединяются через `migrations.NewMulti` +
+  `migrations.Source`. Версии должны быть уникальны; дубликат — ошибка.
+- Диапазоны версий: приложение 1–999, Auth 1000–1999, Access 2000–2999,
+  Media 3000–3999, Forms 4000–4999, Content 5000–5999, SEO 6000–6999,
+  Notifications 7000–7999, Catalog 8000–8999, Cart 9000–9999, Orders
+  10000–10999, Payments 11000–11999. Новый модуль получает новый диапазон.
+- Runner использует PostgreSQL advisory lock; при параллельном деплое второй job
+  ждёт и затем видит уже применённые миграции. `LockTimeout` по умолчанию 5
+  минут, при долгих миграциях его увеличивают.
 
 ## HTTP
 
 Порядок middleware в приложении:
-
 ```text
-RequestID -> Recover -> AccessLog -> SecurityHeaders -> CORS -> router -> handler
+RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
+          -> MaxBodyBytes -> SecurityHeaders -> CORS -> router -> handler
 ```
 
+- `RealIP` обязателен до rate limit, idempotency и access log, если приложение
+  стоит за прокси. Доверенные сети задаются точными `netip.Prefix`, иначе
+  `X-Forwarded-For` игнорируется.
+- `Timeout` задаёт deadline контекста; handler должен уважать `ctx`. Если ответ
+  ещё не начат, клиент получает 504 `request_timeout`.
+- `MaxBodyBytes` ограничивает тело на входе; `DecodeJSON` отдаёт 413
+  `payload_too_large`, неверный Content-Type — 415.
+- `RateLimit` включается точечно (login, password reset, публичные формы) с
+  ключом по client IP или пользователю. По умолчанию состояние локальное для
+  процесса; для нескольких инстансов используй `core/httpx/ratelimitredis`
+  (Redis token bucket, атомарный Lua, TTL). Ошибка Redis обрабатывается явно:
+  `FailOpen: false` для login/security, `true` для общего API.
+- Redis — опциональная инфраструктура только под общий rate limit; не добавляй
+  его как обязательную зависимость приложения.
+- `Idempotency` включается на изменяющих endpoint'ах (POST/PATCH/DELETE) с
+  заголовком `Idempotency-Key`. Для нескольких инстансов используй
+  `core/httpx/idempotencypg`; таблица `http_idempotency` создаётся миграцией
+  приложения. `MemoryIdempotencyStore` — только для одного процесса и тестов.
+  Помни: запись завершается после ответа handler, поэтому при падении процесса
+  ключ остаётся `in_progress` до TTL, а не выполняется повторно.
+- Очистка истёкших ключей — `DeleteExpired`/`PurgeExpired` в
+  maintenance-команде (`make idempotency-cleanup`) или cron; скрытых фоновых
+  goroutine в библиотеке нет.
+- `CSRF` обязателен для cookie-based auth на unsafe-методах; webhooks и
+  bearer-token API исключаются через `Skip`.
 - Модуль возвращает `http.Handler`, приложение монтирует его с версией API:
   `router.Mount("/api/v1/auth", authModule.Handler())`.
 - Неизвестный маршрут/метод — JSON-контракт (`httpx.NotFound`,
@@ -131,6 +171,30 @@ RequestID -> Recover -> AccessLog -> SecurityHeaders -> CORS -> router -> handle
 - Health: `/health/live` не трогает зависимости, `/health/ready` проверяет их с
   таймаутом и отдаёт 503 при сбое.
 - CORS — точный список origins; wildcard с credentials запрещён.
+- Пагинация — только через `httpx.ParsePage`/`httpx.WritePage`; `limit`
+  ограничивается сверху, cursor непрозрачен и не интерпретируется в core.
+- API-контракт демо — `examples/company-site/api/openapi.yaml`; спека
+  встраивается и отдаётся по `/openapi.yaml`. При изменении маршрута, DTO,
+  статуса или кода ошибки обновляй спеку: контрактный тест сверяет chi-маршруты
+  со спекой и валидирует её через kin-openapi.
+- Новые модули документируют свои endpoints отдельным OpenAPI-фрагментом или
+  разделом в `docs/modules/`; не дублируй коды ошибок, используй enum из core.
+- Коды ошибок — `docs/error-codes.md`; канонический список — `errors.Codes()`.
+  При добавлении кода обнови таблицу, OpenAPI enum и тесты: расхождение ломает
+  `make check`.
+- Конкурентные изменения защищаются `ETag` + `If-Match`: GET выставляет ETag,
+  изменяющий handler вызывает `httpx.CheckIfMatch` и возвращает 412 при
+  несовпадении. Для кэширования GET используй `CheckIfNoneMatch` + `NotModified`.
+  Проверка в handler'е не заменяет compare-and-swap в репозитории.
+- Метрики — через `MetricsMiddleware` и `prommetrics`; route label не должен
+  содержать сырой путь с идентификаторами (кардинальность).
+- Метрики пула — через `pgxmetrics`; метрики лимитера и идемпотентности — через
+  `ObserveRateLimit`/`ObserveIdempotency` с ограниченным набором outcome. Не
+  добавляй в labels ключи, email, пути и другие значения высокой кардинальности.
+- Tracing — только через `httpx.Tracing` с явным `Provider`. Без provider
+  middleware полностью no-op; SDK, экспортёр и sampling настраивает приложение.
+  Tracing ставится до AccessLog, чтобы `trace_id` попал в лог. Core не использует
+  глобальный `otel.SetTracerProvider`.
 
 ## Тесты
 
@@ -146,11 +210,17 @@ RequestID -> Recover -> AccessLog -> SecurityHeaders -> CORS -> router -> handle
 ## Работа с зависимостями
 
 - Не добавляй новую библиотеку без необходимости; сначала stdlib.
-- Go baseline — 1.24.0. Не поднимай версии зависимостей, требующие Go > 1.24,
-  без отдельного ADR.
-- В `go.mod` закреплён `github.com/rogpeppe/go-internal v1.14.1` — он нужен, чтобы
-  `go mod tidy` не тянул версию, требующую Go 1.25. Не удаляй его.
-- После изменения зависимостей запускай `go mod tidy` и `make check`.
+- Go baseline — **1.25.0**, toolchain — **1.25.13**. Минимальный патч поднят из-за
+  уязвимостей стандартной библиотеки; CI использует последний патч `1.25.x`.
+  Поднимать `go`/`toolchain` без ADR нельзя.
+- Основные версии: pgx v5.9.2, chi v5.2.2, x/text v0.41.0, x/time v0.12.0,
+  redis/go-redis v9.14.0, prometheus/client_golang v1.23.2, OTel API v1.38.0,
+  goose v3.26.0.
+- `alicebob/miniredis` и `go.opentelemetry.io/otel/sdk` используются только в
+  тестах; SDK и экспортёры не должны попадать в production-зависимости Core.
+- После изменения зависимостей запускай `go mod tidy`, `make check` и
+  `make vuln`. Не игнорируй находки govulncheck: обновляй зависимость или
+  фиксируй недостижимость уязвимости осознанно.
 
 ## Добавление модуля
 
@@ -159,12 +229,24 @@ RequestID -> Recover -> AccessLog -> SecurityHeaders -> CORS -> router -> handle
 2. `New(Config)` валидирует зависимости; модуль не читает глобальный конфиг, не
    создаёт пул и не слушает порт.
 3. Верни `Handler() http.Handler`, если модуль предоставляет HTTP API.
-4. Добавь миграции с уникальными версиями и `embed`.
+4. Добавь миграции с уникальными версиями и `embed`; версии модуля должны
+   попадать в его закреплённый диапазон (см. ADR 0012).
 5. Напиши unit-, integration- и HTTP-тесты.
 6. Подключи модуль в `examples/company-site` и обнови документацию.
 7. Прогони `make check` и integration-тесты.
 
 Definition of Done модуля — раздел 10.3 технического задания.
+
+## CI
+
+- На каждый PR и push в `main` запускаются lint и test jobs; красный CI —
+  блокер merge.
+- lint: gofmt, go vet, golangci-lint, govulncheck. Находки govulncheck
+  исправляются обновлением зависимости; игнорировать нельзя.
+- test: сборка, `go test -race` с PostgreSQL, демо-миграции.
+- Не отключай линтер или отдельное правило, чтобы «позеленить» PR; исправляй код
+  или меняй конфигурацию отдельным осознанным изменением.
+- После обновления зависимостей локально запускай `make check` и `make vuln`.
 
 ## Git
 

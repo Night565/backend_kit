@@ -23,7 +23,7 @@ func DecodeJSONWithLimit(w http.ResponseWriter, r *http.Request, dst any, maxByt
 
 	contentType := r.Header.Get("Content-Type")
 	if contentType != "" && !strings.HasPrefix(contentType, "application/json") {
-		return apperrors.InvalidRequest("Content-Type must be application/json")
+		return apperrors.UnsupportedMediaType("Content-Type must be application/json")
 	}
 
 	body := r.Body
@@ -38,7 +38,7 @@ func DecodeJSONWithLimit(w http.ResponseWriter, r *http.Request, dst any, maxByt
 		}
 		var maxBytesErr *http.MaxBytesError
 		if stderrors.As(err, &maxBytesErr) {
-			return apperrors.InvalidRequest("Request body is too large")
+			return apperrors.PayloadTooLarge("")
 		}
 		return apperrors.InvalidRequest("Malformed JSON body").WithCause(err)
 	}

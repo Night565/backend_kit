@@ -205,7 +205,7 @@ func TestSecretIsRedactedEverywhere(t *testing.T) {
 	cfg := testConfig{Token: "super-secret"}
 	cfg.App.Name = "client-store"
 
-	if got := fmt.Sprintf("%s", cfg.Token); got != "[REDACTED]" {
+	if got := cfg.Token.String(); got != "[REDACTED]" {
 		t.Errorf("fmt %%s = %q", got)
 	}
 	if got := fmt.Sprintf("%+v", cfg); strings.Contains(got, "super-secret") {

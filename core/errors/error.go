@@ -51,8 +51,24 @@ func Conflict(message string) *Error {
 	return New(CodeConflict, message)
 }
 
+func PreconditionFailed(message string) *Error {
+	return New(CodePreconditionFailed, message)
+}
+
 func RateLimited(message string) *Error {
 	return New(CodeRateLimited, message)
+}
+
+func PayloadTooLarge(message string) *Error {
+	return New(CodePayloadTooLarge, message)
+}
+
+func UnsupportedMediaType(message string) *Error {
+	return New(CodeUnsupportedMediaType, message)
+}
+
+func RequestTimeout(message string) *Error {
+	return New(CodeRequestTimeout, message)
 }
 
 func Unavailable(message string) *Error {

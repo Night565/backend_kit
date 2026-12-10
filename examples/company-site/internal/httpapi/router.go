@@ -12,15 +12,25 @@ import (
 	"github.com/Night565/backend_kit/core/database"
 	apperrors "github.com/Night565/backend_kit/core/errors"
 	"github.com/Night565/backend_kit/core/httpx"
+	"github.com/Night565/backend_kit/core/httpx/prommetrics"
 
+	"github.com/Night565/backend_kit/examples/company-site/api"
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool) (http.Handler, error) {
+func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics, limiter httpx.RateLimiter) (http.Handler, error) {
 	router := chi.NewRouter()
 	router.Use(httpx.RequestID(log))
+	if metrics != nil {
+		router.Use(httpx.MetricsMiddleware(httpx.MetricsConfig{
+			Metrics:   metrics,
+			RouteFunc: chiRoute,
+		}))
+	}
 	router.Use(httpx.Recover(log))
 	router.Use(httpx.AccessLog(log))
+	router.Use(httpx.Timeout(15 * time.Second))
+	router.Use(httpx.MaxBodyBytes(httpx.DefaultMaxBodyBytes))
 	router.Use(httpx.SecurityHeaders())
 
 	if len(cfg.CORS.AllowedOrigins) > 0 {
@@ -34,6 +44,11 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool) (htt
 		router.Use(cors)
 	}
 
+	if metrics != nil {
+		router.Get("/metrics", metrics.Handler().ServeHTTP)
+	}
+	router.Get("/openapi.yaml", openAPISpecHandler)
+
 	router.Mount("/", httpx.Health(httpx.Check{
 		Name:    "postgres",
 		Timeout: 2 * time.Second,
@@ -42,7 +57,23 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool) (htt
 	router.NotFound(httpx.NotFound)
 	router.MethodNotAllowed(httpx.MethodNotAllowed)
 
+	var rateLimitMiddleware func(http.Handler) http.Handler
+	if limiter != nil {
+		rateLimitConfig := httpx.RateLimitMiddlewareConfig{FailOpen: true}
+		if metrics != nil {
+			rateLimitConfig.Observe = metrics.ObserveRateLimit
+		}
+		middleware, err := httpx.RateLimitWith(limiter, rateLimitConfig)
+		if err != nil {
+			return nil, err
+		}
+		rateLimitMiddleware = middleware
+	}
+
 	router.Route("/api/v1", func(r chi.Router) {
+		if rateLimitMiddleware != nil {
+			r.Use(rateLimitMiddleware)
+		}
 		r.Get("/ping", pingHandler)
 		r.Get("/demo/items", listDemoItems(pool))
 	})
@@ -52,6 +83,21 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool) (htt
 
 func pingHandler(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"message": "pong"})
+}
+
+func openAPISpecHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(api.Spec)
+}
+
+func chiRoute(r *http.Request) string {
+	if routeContext := chi.RouteContext(r.Context()); routeContext != nil {
+		if pattern := routeContext.RoutePattern(); pattern != "" {
+			return pattern
+		}
+	}
+	return "unmatched"
 }
 
 type demoItem struct {

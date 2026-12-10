@@ -8,6 +8,7 @@ postgres:
   max_conns: 10
   min_conns: 1
   connect_timeout: 5s
+  statement_timeout: 5s
 
 log:
   level: info
@@ -16,3 +17,9 @@ log:
 cors:
   allowed_origins:
     - http://localhost:3000
+
+rate_limit:
+  redis_addr: ""
+  prefix: company-site
+  rate: 50
+  burst: 100

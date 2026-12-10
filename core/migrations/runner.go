@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 
 	"github.com/Night565/backend_kit/core/logger"
 )
@@ -19,6 +20,10 @@ type Config struct {
 	TableName string
 
 	Verbose bool
+
+	LockTimeout time.Duration
+
+	UnlockTimeout time.Duration
 }
 
 type Applied struct {
@@ -41,6 +46,11 @@ type Runner struct {
 
 var tableNamePattern = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
 
+const (
+	defaultLockTimeout   = 5 * time.Minute
+	defaultUnlockTimeout = time.Minute
+)
+
 func New(db *sql.DB, fsys fs.FS, cfg Config, log *slog.Logger) (*Runner, error) {
 	if db == nil {
 		return nil, fmt.Errorf("migrations: database handle is required")
@@ -51,13 +61,34 @@ func New(db *sql.DB, fsys fs.FS, cfg Config, log *slog.Logger) (*Runner, error) 
 	if cfg.TableName != "" && !tableNamePattern.MatchString(cfg.TableName) {
 		return nil, fmt.Errorf("migrations: invalid table name %q", cfg.TableName)
 	}
+	if cfg.LockTimeout < 0 {
+		return nil, fmt.Errorf("migrations: lock timeout must not be negative")
+	}
+	if cfg.UnlockTimeout < 0 {
+		return nil, fmt.Errorf("migrations: unlock timeout must not be negative")
+	}
+	if cfg.LockTimeout == 0 {
+		cfg.LockTimeout = defaultLockTimeout
+	}
+	if cfg.UnlockTimeout == 0 {
+		cfg.UnlockTimeout = defaultUnlockTimeout
+	}
 	if log == nil {
 		log = logger.Nop()
+	}
+
+	locker, err := lock.NewPostgresSessionLocker(
+		lock.WithLockTimeout(1, lockSeconds(cfg.LockTimeout)),
+		lock.WithUnlockTimeout(1, lockSeconds(cfg.UnlockTimeout)),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("migrations: create lock: %w", err)
 	}
 
 	opts := []goose.ProviderOption{
 		goose.WithLogger(gooseLogger{log: log}),
 		goose.WithVerbose(cfg.Verbose),
+		goose.WithSessionLocker(locker),
 	}
 	if cfg.TableName != "" {
 		opts = append(opts, goose.WithTableName(cfg.TableName))
@@ -71,6 +102,17 @@ func New(db *sql.DB, fsys fs.FS, cfg Config, log *slog.Logger) (*Runner, error) 
 		return nil, fmt.Errorf("migrations: initialize provider: %w", err)
 	}
 	return &Runner{provider: provider, log: log}, nil
+}
+
+func lockSeconds(timeout time.Duration) uint64 {
+	seconds := uint64(timeout / time.Second)
+	if timeout%time.Second != 0 {
+		seconds++
+	}
+	if seconds == 0 {
+		seconds = 1
+	}
+	return seconds
 }
 
 func (r *Runner) Up(ctx context.Context) ([]Applied, error) {

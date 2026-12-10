@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -43,7 +44,7 @@ func (m *TxManager) InTx(ctx context.Context, fn func(ctx context.Context, tx pg
 		if committed {
 			return
 		}
-		if rollbackErr := tx.Rollback(context.WithoutCancel(ctx)); rollbackErr != nil && rollbackErr != pgx.ErrTxClosed {
+		if rollbackErr := tx.Rollback(context.WithoutCancel(ctx)); rollbackErr != nil && !stderrors.Is(rollbackErr, pgx.ErrTxClosed) {
 
 			if err == nil {
 				err = fmt.Errorf("database: rollback transaction: %w", rollbackErr)

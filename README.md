@@ -9,8 +9,9 @@
 
 ## Требования
 
-- Go 1.24+
+- Go 1.25+
 - PostgreSQL 14+ (или Docker)
+- Redis 7+ (опционально, для общего rate limit между инстансами)
 
 ## Быстрый старт
 
@@ -32,6 +33,7 @@ curl localhost:8080/api/v1/ping
 curl localhost:8080/api/v1/demo/items
 curl localhost:8080/health/live
 curl localhost:8080/health/ready
+curl localhost:8080/openapi.yaml
 ```
 
 Остановка — `Ctrl+C` (graceful shutdown) и `make down` для базы.
@@ -51,6 +53,7 @@ core/
   validation/   # обёртка над validator/v10
 examples/
   company-site/ # вертикальный срез: конфиг, БД, роутер, миграция, CLI
+    api/        # OpenAPI-спека демо
 docs/
   architecture/ # обзор архитектуры
   decisions/    # ADR
@@ -74,6 +77,56 @@ export DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode
 В логах DSN, пароли, токены, cookie и заголовок authorization заменяются на
 `[REDACTED]`.
 
+## Метрики
+
+Если в приложении подключён `prommetrics`, `/metrics` отдаёт:
+
+- `kit_http_requests_total`, `kit_http_request_duration_seconds`, `kit_http_requests_in_flight`
+- `kit_db_pool_*` — соединения, ожидания и закрытия пула (`pgxmetrics`)
+- `kit_rate_limit_decisions_total{outcome}`
+- `kit_idempotency_requests_total{outcome}`
+
+`postgres.statement_timeout` ограничивает время выполнения запроса; в демо — 5s.
+Миграции этот лимит не наследуют.
+
+## Rate limiting
+
+Демо ограничивает `/api/v1` через `httpx.RateLimitWith`. Без
+`APP_RATE_LIMIT_REDIS_ADDR` используется in-memory limiter (один процесс), с
+адресом — общий Redis token bucket:
+
+```bash
+export APP_RATE_LIMIT_REDIS_ADDR=localhost:6379
+export APP_RATE_LIMIT_PREFIX=company-site
+export APP_RATE_LIMIT_RATE=50
+export APP_RATE_LIMIT_BURST=100
+```
+
+Для login/password reset используй `FailOpen: false` (fail-closed), для общего
+API — `true`, чтобы падение Redis не роняло сайт.
+
+## Tracing
+
+OpenTelemetry выключен по умолчанию: без `Provider` middleware `httpx.Tracing`
+возвращает handler без обёртки. Приложение само добавляет OTel SDK и экспортёр:
+
+```go
+provider := sdktrace.NewTracerProvider(
+    sdktrace.WithBatcher(exporter),
+)
+defer provider.Shutdown(ctx)
+
+router.Use(httpx.Tracing(httpx.TracingConfig{
+    Provider:   provider,
+    Propagator: propagation.TraceContext{},
+    RouteFunc:  chiRoute,
+    Skip:       func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/health") },
+}))
+```
+
+При включённом tracing `trace_id` и `span_id` попадают в access log. SDK и
+экспортёр в библиотеку не входят.
+
 ## Команды
 
 | Команда | Назначение |
@@ -83,8 +136,22 @@ export DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode
 | `make test` | unit-тесты (integration пропускаются) |
 | `make test-integration` | тесты с `TEST_DATABASE_URL` |
 | `make race` | тесты с race detector |
-| `make check` | gofmt + go vet + тесты |
+| `make lint` | golangci-lint (нужен `make tools`) |
+| `make vuln` | govulncheck по вызываемому коду |
+| `make tools` | установить golangci-lint и govulncheck |
+| `make check` | gofmt + go vet + тесты + golangci-lint |
 | `make migrate-up/down/status/version` | управление миграциями |
+| `make idempotency-cleanup` | удалить истёкшие ключи идемпотентности |
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) запускается на PR и push в `main`:
+
+- **lint**: `gofmt`, `go vet`, `golangci-lint` v2.10.0, `govulncheck` v1.4.0;
+- **test**: сборка, `go test -race` с PostgreSQL-сервисом, демо-миграции.
+
+`make check` включает линтер, поэтому локально нужен `make tools` и
+`$GOPATH/bin` в `PATH`. `make vuln` обращается к базе уязвимостей Go.
 
 ## HTTP-контракт
 
@@ -109,10 +176,15 @@ export DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode
 
 - [Архитектура](docs/architecture/overview.md)
 - [Правила модулей](docs/module-guidelines.md)
+- [Коды ошибок](docs/error-codes.md)
 - ADR: [репозиторий и Go](docs/decisions/0001-repository-and-go-version.md),
   [HTTP](docs/decisions/0002-http-stack.md),
   [БД и миграции](docs/decisions/0003-database-and-migrations.md),
   [ошибки](docs/decisions/0004-error-contract.md),
   [события](docs/decisions/0005-events.md),
   [логирование](docs/decisions/0006-logging.md),
-  [конфигурация](docs/decisions/0007-configuration.md)
+  [конфигурация](docs/decisions/0007-configuration.md),
+  [OpenAPI](docs/decisions/0015-openapi-contract.md),
+  [ETag](docs/decisions/0016-etag-if-match.md),
+  [реестр ошибок](docs/decisions/0017-error-code-registry.md),
+  [CI и линтеры](docs/decisions/0018-ci-linters-govulncheck.md)

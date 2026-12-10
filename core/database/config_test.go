@@ -41,6 +41,11 @@ func TestConfigValidate(t *testing.T) {
 			wantErr: "durations must not be negative",
 		},
 		{
+			name:    "negative statement timeout",
+			config:  database.Config{DSN: "postgres://localhost/db", StatementTimeout: -time.Second},
+			wantErr: "statement_timeout must not be negative",
+		},
+		{
 			name:   "valid",
 			config: database.Config{DSN: "postgres://localhost/db", MaxConns: 10, MinConns: 1},
 		},

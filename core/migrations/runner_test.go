@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"os"
 	"testing"
+	"testing/fstest"
+	"time"
 
 	"github.com/Night565/backend_kit/core/database"
 	"github.com/Night565/backend_kit/core/logger"
@@ -61,5 +63,43 @@ func TestRunnerWithoutMigrationsIsNoop(t *testing.T) {
 func TestNewAcceptsEmbeddedFS(t *testing.T) {
 	if _, err := migrations.New(offlineDB(t), os.DirFS("testdata/migrations"), migrations.Config{}, logger.Nop()); err != nil {
 		t.Fatalf("New: %v", err)
+	}
+}
+
+func TestNewMultiAcceptsSources(t *testing.T) {
+	sources := []migrations.Source{
+		{
+			Name: "app",
+			FS: fstest.MapFS{
+				"00001_init.sql": &fstest.MapFile{Data: []byte("-- +goose Up\nSELECT 1;\n-- +goose Down\n")},
+			},
+		},
+		{
+			Name: "plugin",
+			FS: fstest.MapFS{
+				"01000_plugin.sql": &fstest.MapFile{Data: []byte("-- +goose Up\nSELECT 1;\n-- +goose Down\n")},
+			},
+		},
+	}
+
+	if _, err := migrations.NewMulti(offlineDB(t), sources, migrations.Config{}, logger.Nop()); err != nil {
+		t.Fatalf("NewMulti: %v", err)
+	}
+}
+
+func TestNewMultiRejectsDuplicateVersions(t *testing.T) {
+	sources := []migrations.Source{
+		{Name: "app", FS: fstest.MapFS{"00001_init.sql": &fstest.MapFile{Data: []byte("-- +goose Up\n")}}},
+		{Name: "plugin", FS: fstest.MapFS{"00001_plugin.sql": &fstest.MapFile{Data: []byte("-- +goose Up\n")}}},
+	}
+
+	if _, err := migrations.NewMulti(offlineDB(t), sources, migrations.Config{}, logger.Nop()); err == nil {
+		t.Fatal("expected a duplicate version error")
+	}
+}
+
+func TestNewRejectsNegativeLockTimeout(t *testing.T) {
+	if _, err := migrations.New(offlineDB(t), os.DirFS("testdata/migrations"), migrations.Config{LockTimeout: -time.Second}, logger.Nop()); err == nil {
+		t.Fatal("expected an error")
 	}
 }

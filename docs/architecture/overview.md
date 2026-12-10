@@ -1,0 +1,101 @@
+# Архитектура Studio Backend Kit
+
+## Назначение
+
+Библиотека ускоряет создание backend-части клиентских сайтов: модули авторизации,
+медиа, форм, контента и ecommerce подключаются в обычное Go-приложение без
+копирования исходников. Каждый сайт — отдельный процесс, конфигурация и база.
+
+## Слои
+
+```text
+Delivery ───────┐
+Infrastructure ─┼──> Application ───> Domain
+                │
+Composition Root┘
+```
+
+- **Domain** — сущности, value objects, инварианты, доменные ошибки.
+- **Application** — сценарии (commands/queries), порты зависимостей.
+- **Infrastructure** — PostgreSQL, файловые хранилища, криптография, внешние API.
+- **Delivery** — HTTP-обработчики, DTO, маршруты.
+- **Composition Root** — клиентское приложение, обычно `internal/bootstrap`.
+
+Domain не импортирует Application, Infrastructure, `net/http`, chi, pgx или SDK.
+Application не знает о транспорте и конкретной БД.
+
+## Core
+
+Core содержит только технические примитивы, полезные нескольким модулям:
+
+| Пакет | Ответственность |
+|---|---|
+| `core/errors` | стабильные коды ошибок и HTTP-статусы |
+| `core/clock` | инъекция времени |
+| `core/validation` | validator/v10 → единый формат field errors |
+| `core/config` | YAML + env, строгая валидация, redacted secrets |
+| `core/logger` | slog, уровни, редакция секретов, request ID |
+| `core/database` | pgxpool, DBTX, транзакции, классы ошибок PostgreSQL |
+| `core/httpx` | server, middleware, JSON-контракт, CORS, health |
+| `core/events` | синхронный in-process dispatcher |
+| `core/migrations` | goose runner поверх embedded FS |
+
+Публичные пакеты Core не импортируют `modules/*`. Бизнес-правил в Core нет.
+
+## Модуль
+
+Модуль — отдельный пакетный набор с публичной точкой входа:
+
+```text
+modules/auth/
+  module.go          # New, Config, Handler
+  api.go             # публичные контракты для соседних модулей
+  internal/
+    domain/
+    application/{commands,queries,ports}
+    adapters/{postgres,http,...}
+  migrations/
+  tests/
+```
+
+Правила:
+
+1. Клиент импортирует только `modules/<name>`, не `internal/*`.
+2. Зависимости (`*pgxpool.Pool`, logger, clock, hasher) передаются в `New`.
+3. Модуль не читает глобальный конфиг и не создаёт собственный пул.
+4. Модуль возвращает `http.Handler`, приложение монтирует его через `router.Mount`.
+5. Модуль владеет своими таблицами и миграциями; чужие таблицы не читает.
+6. Фоновые workers запускаются только через явный lifecycle (`Start(ctx)`/`Close`).
+7. Межмодульное взаимодействие — синхронный интерфейс, объявленный потребителем,
+   либо событие после успешного коммита.
+
+## Поток запроса
+
+```text
+RequestID → Recover → AccessLog → SecurityHeaders → CORS → router → module handler
+```
+
+- Request ID генерируется или принимается только в безопасном формате, попадает в
+  контекст, ответ и логи.
+- Паника превращается в 500 с безопасным телом; stack trace остаётся в логах.
+- Ошибки модулей уже имеют код и статус, `httpx.WriteError` только сериализует их.
+
+## Транзакции
+
+Транзакция открывается в Application use case, которому нужна атомарность.
+Репозитории принимают `database.DBTX`, поэтому работают и с пулом, и с `pgx.Tx`.
+Внешние HTTP-вызовы и отправка email внутри транзакции не выполняются.
+
+## Конфигурация и секреты
+
+Каждое приложение объявляет свою структуру и передаёт модулю только нужные поля.
+YAML парсится строго (неизвестный ключ — ошибка). Секреты описываются как
+`config.Secret` и читаются из окружения через `config.SecretFromEnv`; при печати,
+JSON/YAML-сериализации и логировании значение заменяется на `[REDACTED]`.
+
+## Следующие шаги
+
+1. Auth MVP: domain, application, postgres/http adapters, миграции, тесты.
+2. Access + Media.
+3. Forms + Notifications.
+4. Стабилизация публичных контрактов и `v1.0.0`.

@@ -1,1 +1,118 @@
-# backend_kit
+# Studio Backend Kit
+
+Внутренняя библиотека веб-студии: набор независимо подключаемых Go-модулей и
+общая инфраструктура для backend-части клиентских сайтов.
+
+Текущее состояние: реализован **Core MVP** и демонстрационное приложение, которое
+подтверждает архитектуру компиляцией и реальным запуском. Модуль Auth — следующий
+этап.
+
+## Требования
+
+- Go 1.24+
+- PostgreSQL 14+ (или Docker)
+
+## Быстрый старт
+
+```bash
+# 1. Поднять PostgreSQL
+make up
+
+# 2. Применить миграции демо-приложения
+make migrate-up
+
+# 3. Запустить приложение
+make run
+```
+
+Проверка:
+
+```bash
+curl localhost:8080/api/v1/ping
+curl localhost:8080/api/v1/demo/items
+curl localhost:8080/health/live
+curl localhost:8080/health/ready
+```
+
+Остановка — `Ctrl+C` (graceful shutdown) и `make down` для базы.
+
+## Структура
+
+```text
+core/
+  clock/        # инъекция времени, Fake для тестов
+  config/       # YAML + env, строгая валидация, redacted secrets
+  database/     # pgxpool, DBTX, транзакции, ошибки PostgreSQL
+  errors/       # стабильные коды и HTTP-маппинг
+  events/       # синхронный внутрипроцессный dispatcher
+  httpx/        # server, middleware, JSON-контракт, health
+  logger/       # slog, уровни, редакция секретов
+  migrations/   # goose runner поверх embedded FS
+  validation/   # обёртка над validator/v10
+examples/
+  company-site/ # вертикальный срез: конфиг, БД, роутер, миграция, CLI
+docs/
+  architecture/ # обзор архитектуры
+  decisions/    # ADR
+  module-guidelines.md
+```
+
+Правило зависимостей: `Delivery` и `Infrastructure` зависят от `Application`,
+`Application` — от `Domain`. Compose root находится в клиентском приложении
+(`examples/company-site/internal/bootstrap`). Core не содержит бизнес-логики.
+
+## Конфигурация
+
+Демо читает `examples/company-site/config.yaml` (или путь из `CONFIG_FILE`) и
+применяет env-переопределения с префиксом поля, например `APP_HTTP_ADDR`.
+Секреты в YAML не хранятся: `postgres.dsn_env` называет переменную окружения с DSN.
+
+```bash
+export DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode=disable'
+```
+
+В логах DSN, пароли, токены, cookie и заголовок authorization заменяются на
+`[REDACTED]`.
+
+## Команды
+
+| Команда | Назначение |
+|---|---|
+| `make run` | запустить демо-приложение |
+| `make build` | собрать все пакеты |
+| `make test` | unit-тесты (integration пропускаются) |
+| `make test-integration` | тесты с `TEST_DATABASE_URL` |
+| `make race` | тесты с race detector |
+| `make check` | gofmt + go vet + тесты |
+| `make migrate-up/down/status/version` | управление миграциями |
+
+## HTTP-контракт
+
+Успех: `{"data": ...}`. Ошибка:
+
+```json
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "Validation failed",
+    "request_id": "...",
+    "details": [{"field": "email", "code": "email"}]
+  }
+}
+```
+
+Статусы: 400 — некорректный запрос, 422 — ошибка валидации, 401/403 — доступ,
+404 — не найдено, 409 — конфликт, 429 — лимит, 500/503 — внутренние проблемы.
+Внутренние детали и stack trace клиенту не отдаются.
+
+## Документация
+
+- [Архитектура](docs/architecture/overview.md)
+- [Правила модулей](docs/module-guidelines.md)
+- ADR: [репозиторий и Go](docs/decisions/0001-repository-and-go-version.md),
+  [HTTP](docs/decisions/0002-http-stack.md),
+  [БД и миграции](docs/decisions/0003-database-and-migrations.md),
+  [ошибки](docs/decisions/0004-error-contract.md),
+  [события](docs/decisions/0005-events.md),
+  [логирование](docs/decisions/0006-logging.md),
+  [конфигурация](docs/decisions/0007-configuration.md)

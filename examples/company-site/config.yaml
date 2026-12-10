@@ -1,0 +1,21 @@
+# Example configuration for the company-site demo.
+# Secrets are not stored here: postgres.dsn_env names the environment variable
+# that holds the database URL.
+app:
+  name: company-site
+  env: development
+  http_addr: ":8080"
+
+postgres:
+  dsn_env: DATABASE_URL
+  max_conns: 10
+  min_conns: 1
+  connect_timeout: 5s
+
+log:
+  level: info
+  format: json
+
+cors:
+  allowed_origins:
+    - http://localhost:3000

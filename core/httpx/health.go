@@ -43,7 +43,6 @@ func Health(checks ...Check) http.Handler {
 	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
 		results := make([]healthCheck, len(checks))
 		failed := make([]bool, len(checks))
-
 		var wg sync.WaitGroup
 		for i, check := range checks {
 			wg.Add(1)
@@ -80,6 +79,18 @@ func Health(checks ...Check) http.Handler {
 			}
 		}
 		WriteJSON(w, status, report)
+	})
+
+	// The handler is usually mounted at "/" so that /health/live and
+	// /health/ready live at the root. Keep the whole router on the standard
+	// error contract instead of falling back to net/http's plain text.
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health/live", "/health/ready":
+			MethodNotAllowed(w, r)
+		default:
+			NotFound(w, r)
+		}
 	})
 
 	return mux

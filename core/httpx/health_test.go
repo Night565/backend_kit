@@ -94,4 +94,20 @@ func TestHealthRejectsWrongMethod(t *testing.T) {
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d", recorder.Code)
 	}
+	if !strings.Contains(recorder.Body.String(), `"code":"method_not_allowed"`) {
+		t.Fatalf("unexpected body: %s", recorder.Body.String())
+	}
+}
+
+func TestHealthUnknownPathUsesJSONContract(t *testing.T) {
+	handler := httpx.Health()
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/nope", nil))
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	if !strings.Contains(recorder.Body.String(), `"code":"not_found"`) {
+		t.Fatalf("unexpected body: %s", recorder.Body.String())
+	}
 }

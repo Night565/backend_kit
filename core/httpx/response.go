@@ -46,6 +46,17 @@ func NoContent(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// NotFound writes the standard 404 response for an unknown route.
+func NotFound(w http.ResponseWriter, r *http.Request) {
+	WriteError(w, r, apperrors.NotFound("Resource not found"))
+}
+
+// MethodNotAllowed writes the standard 405 response for a known route with an
+// unsupported method.
+func MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
+	WriteError(w, r, apperrors.New(apperrors.CodeMethodNotAllowed, ""))
+}
+
 // WriteError writes an error response using the application error contract.
 // Internal errors are logged with their cause; clients only receive a safe
 // message and the request ID.

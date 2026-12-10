@@ -161,7 +161,7 @@ func AccessLog(base *slog.Logger) func(http.Handler) http.Handler {
 				"status", status,
 				"bytes", recorder.Bytes(),
 				"duration_ms", time.Since(start).Milliseconds(),
-				"remote_ip", clientIP(r),
+				"remote_ip", RequestIP(r),
 			)
 		})
 	}

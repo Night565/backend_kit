@@ -14,6 +14,7 @@ import (
 	apperrors "github.com/Night565/backend_kit/core/errors"
 	"github.com/Night565/backend_kit/modules/auth/internal/application/ports"
 	"github.com/Night565/backend_kit/modules/auth/internal/domain"
+	"github.com/Night565/backend_kit/modules/auth/internal/domain/values"
 )
 
 type fakeStore struct {
@@ -118,7 +119,7 @@ func (r *fakeUserRepo) ByID(_ context.Context, id uuid.UUID) (domain.User, error
 	return user, nil
 }
 
-func (r *fakeUserRepo) ByEmail(_ context.Context, email domain.Email) (domain.User, error) {
+func (r *fakeUserRepo) ByEmail(_ context.Context, email values.Email) (domain.User, error) {
 	if r.byEmailErr != nil {
 		return domain.User{}, r.byEmailErr
 	}
@@ -381,10 +382,15 @@ func newTestService(t *testing.T, registrationOpen bool) *testService {
 	}
 }
 
-func (ts *testService) addUser(email, password string, role domain.Role) domain.User {
+func (ts *testService) addUser(rawEmail, password string, role domain.Role) domain.User {
+	email, err := values.NewEmail(rawEmail)
+	if err != nil {
+		panic("test: invalid email: " + err.Error())
+	}
+
 	user := domain.User{
 		ID:           uuid.New(),
-		Email:        domain.Email(email),
+		Email:        email,
 		PasswordHash: "hash:" + password,
 		Role:         role,
 		Status:       domain.UserStatusActive,

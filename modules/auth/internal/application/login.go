@@ -6,6 +6,7 @@ import (
 
 	"github.com/Night565/backend_kit/modules/auth/internal/application/ports"
 	"github.com/Night565/backend_kit/modules/auth/internal/domain"
+	"github.com/Night565/backend_kit/modules/auth/internal/domain/values"
 )
 
 type LoginInput struct {
@@ -16,7 +17,7 @@ type LoginInput struct {
 }
 
 func (s *Service) Login(ctx context.Context, in LoginInput) (AuthResult, error) {
-	email, err := domain.NewEmail(in.Email)
+	email, err := values.NewEmail(in.Email)
 	if err != nil {
 		_ = s.hasher.Compare(s.dummyHash, in.Password)
 		s.loginFailed(ctx, in, domain.User{}, "invalid_email")

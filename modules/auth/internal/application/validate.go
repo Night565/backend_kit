@@ -7,22 +7,23 @@ import (
 
 	apperrors "github.com/Night565/backend_kit/core/errors"
 	"github.com/Night565/backend_kit/modules/auth/internal/domain"
+	"github.com/Night565/backend_kit/modules/auth/internal/domain/values"
 )
 
-func parseEmail(raw string) (domain.Email, error) {
-	email, err := domain.NewEmail(raw)
+func parseEmail(raw string) (values.Email, error) {
+	email, err := values.NewEmail(raw)
 	if err == nil {
 		return email, nil
 	}
 
 	code := "email"
 	switch {
-	case stderrors.Is(err, domain.ErrEmailRequired):
+	case stderrors.Is(err, values.ErrEmailRequired):
 		code = "required"
-	case stderrors.Is(err, domain.ErrEmailTooLong):
+	case stderrors.Is(err, values.ErrEmailTooLong):
 		code = "max"
 	}
-	return "", apperrors.Validation(apperrors.Detail{Field: "email", Code: code})
+	return values.Email{}, apperrors.Validation(apperrors.Detail{Field: "email", Code: code})
 }
 
 func parseRole(raw domain.Role) (domain.Role, error) {

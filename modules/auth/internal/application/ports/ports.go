@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Night565/backend_kit/modules/auth/internal/domain"
+	"github.com/Night565/backend_kit/modules/auth/internal/domain/values"
 )
 
 var (
@@ -19,7 +20,7 @@ type UserRepository interface {
 	Create(ctx context.Context, user domain.User) error
 	UpdatePassword(ctx context.Context, id uuid.UUID, oldHash, newHash string, updatedAt time.Time) (bool, error)
 	ByID(ctx context.Context, id uuid.UUID) (domain.User, error)
-	ByEmail(ctx context.Context, email domain.Email) (domain.User, error)
+	ByEmail(ctx context.Context, email values.Email) (domain.User, error)
 }
 
 type SessionRepository interface {

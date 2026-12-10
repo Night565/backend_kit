@@ -1,32 +1,44 @@
-package domain
+package values
 
 import "strings"
 
 const maxEmailLength = 254
 
-type Email string
+type Email struct {
+	value string
+}
 
 func NewEmail(raw string) (Email, error) {
 	normalized := strings.ToLower(strings.TrimSpace(raw))
 	if normalized == "" {
-		return "", ErrEmailRequired
+		return Email{}, ErrEmailRequired
 	}
 	if len(normalized) > maxEmailLength {
-		return "", ErrEmailTooLong
+		return Email{}, ErrEmailTooLong
 	}
 	if strings.Count(normalized, "@") != 1 {
-		return "", ErrEmailInvalid
+		return Email{}, ErrEmailInvalid
 	}
+
 	at := strings.Index(normalized, "@")
 	if at == 0 || at == len(normalized)-1 {
-		return "", ErrEmailInvalid
+		return Email{}, ErrEmailInvalid
 	}
 	if strings.ContainsAny(normalized, " \t\r\n") {
-		return "", ErrEmailInvalid
+		return Email{}, ErrEmailInvalid
 	}
-	return Email(normalized), nil
+
+	return Email{value: normalized}, nil
 }
 
 func (e Email) String() string {
-	return string(e)
+	return e.value
+}
+
+func (e Email) IsZero() bool {
+	return e.value == ""
+}
+
+func (e Email) Equal(other Email) bool {
+	return e.value == other.value
 }

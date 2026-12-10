@@ -289,6 +289,14 @@ CREATE INDEX auth_sessions_expires_at_idx ON auth_sessions (expires_at);
 Email хранится уже нормализованным; уникальный индекс по `lower(email)`
 защищает от гонок и старых данных.
 
+## Domain
+
+`values.Email` — непрозрачный value object в `internal/domain/values`: поле
+закрыто, создать значение можно только через `NewEmail`, который обрезает
+пробелы, приводит к нижнему регистру и проверяет инварианты. `Role` и
+`UserStatus` остаются enum'ами в `domain`: у них нет payload, и отдельный пакет
+только добавил бы пустую косвенность.
+
 ## Application
 
 Порты:

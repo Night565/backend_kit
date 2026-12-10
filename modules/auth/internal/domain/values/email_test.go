@@ -1,4 +1,4 @@
-package domain
+package values
 
 import (
 	stderrors "errors"
@@ -13,6 +13,26 @@ func TestNewEmailNormalizes(t *testing.T) {
 	}
 	if got, want := email.String(), "user@example.com"; got != want {
 		t.Fatalf("email = %q, want %q", got, want)
+	}
+	if email.IsZero() {
+		t.Fatal("valid email must not be zero")
+	}
+}
+
+func TestEmailEqual(t *testing.T) {
+	first, err := NewEmail("User@Example.com")
+	if err != nil {
+		t.Fatalf("NewEmail() error = %v", err)
+	}
+	second, err := NewEmail("user@example.com")
+	if err != nil {
+		t.Fatalf("NewEmail() error = %v", err)
+	}
+	if !first.Equal(second) {
+		t.Fatal("normalized emails must be equal")
+	}
+	if first == (Email{}) {
+		t.Fatal("valid email must not be zero")
 	}
 }
 
@@ -59,7 +79,7 @@ func FuzzNewEmail(f *testing.F) {
 		}
 
 		again, err := NewEmail(normalized)
-		if err != nil || again != email {
+		if err != nil || !again.Equal(email) {
 			t.Fatalf("normalization is not idempotent: %q -> %q, %v", email, again, err)
 		}
 	})

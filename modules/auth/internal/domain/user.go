@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Night565/backend_kit/modules/auth/internal/domain/values"
 )
 
 type UserStatus string
@@ -23,7 +25,7 @@ func (s UserStatus) CanAuthenticate() bool {
 
 type User struct {
 	ID           uuid.UUID
-	Email        Email
+	Email        values.Email
 	PasswordHash string
 	Role         Role
 	Status       UserStatus

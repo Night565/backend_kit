@@ -2,10 +2,12 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
 
+	apperrors "github.com/Night565/backend_kit/core/errors"
 	"github.com/Night565/backend_kit/examples/company-site/api"
 )
 
@@ -56,5 +58,27 @@ func TestErrorResponseIsDocumented(t *testing.T) {
 	}
 	if errorProperty.Ref == "" {
 		t.Fatal("ErrorResponse.error must reference the Error schema")
+	}
+}
+
+func TestErrorEnumMatchesRegistry(t *testing.T) {
+	doc := loadSpec(t)
+
+	errorSchema := doc.Components.Schemas["Error"].Value
+	codeSchema := errorSchema.Properties["code"].Value
+
+	documented := make(map[string]bool, len(codeSchema.Enum))
+	for _, value := range codeSchema.Enum {
+		documented[fmt.Sprint(value)] = true
+	}
+
+	registered := apperrors.Codes()
+	if len(documented) != len(registered) {
+		t.Fatalf("documented codes = %d, registered = %d", len(documented), len(registered))
+	}
+	for _, code := range registered {
+		if !documented[string(code)] {
+			t.Errorf("code %q is registered but missing from OpenAPI", code)
+		}
 	}
 }

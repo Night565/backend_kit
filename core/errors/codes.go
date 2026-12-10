@@ -32,6 +32,27 @@ const (
 	CodeInternal Code = "internal_error"
 )
 
+var allCodes = []Code{
+	CodeInvalidRequest,
+	CodeValidation,
+	CodeUnauthorized,
+	CodeForbidden,
+	CodeNotFound,
+	CodeMethodNotAllowed,
+	CodeConflict,
+	CodePreconditionFailed,
+	CodeRateLimited,
+	CodePayloadTooLarge,
+	CodeUnsupportedMediaType,
+	CodeRequestTimeout,
+	CodeUnavailable,
+	CodeInternal,
+}
+
+func Codes() []Code {
+	return append([]Code(nil), allCodes...)
+}
+
 func defaultMessages() map[Code]string {
 	return map[Code]string{
 		CodeInvalidRequest:       "Invalid request",

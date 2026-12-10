@@ -176,6 +176,9 @@ RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
   со спекой и валидирует её через kin-openapi.
 - Новые модули документируют свои endpoints отдельным OpenAPI-фрагментом или
   разделом в `docs/modules/`; не дублируй коды ошибок, используй enum из core.
+- Коды ошибок — `docs/error-codes.md`; канонический список — `errors.Codes()`.
+  При добавлении кода обнови таблицу, OpenAPI enum и тесты: расхождение ломает
+  `make check`.
 - Конкурентные изменения защищаются `ETag` + `If-Match`: GET выставляет ETag,
   изменяющий handler вызывает `httpx.CheckIfMatch` и возвращает 412 при
   несовпадении. Для кэширования GET используй `CheckIfNoneMatch` + `NotModified`.

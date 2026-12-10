@@ -135,8 +135,13 @@ RequestID -> RealIP -> Metrics -> AccessLog -> Recover -> Timeout
 - `RateLimit` включается точечно (login, password reset, публичные формы) с
   ключом по client IP или пользователю. Состояние локальное для процесса.
 - `Idempotency` включается на изменяющих endpoint'ах (POST/PATCH/DELETE) с
-  заголовком `Idempotency-Key`. Store должен быть общим для нескольких
-  инстансов; `MemoryIdempotencyStore` — только для одного процесса и тестов.
+  заголовком `Idempotency-Key`. Для нескольких инстансов используй
+  `core/httpx/idempotencypg`; таблица `http_idempotency` создаётся миграцией
+  приложения. `MemoryIdempotencyStore` — только для одного процесса и тестов.
+  Помни: запись завершается после ответа handler, поэтому при падении процесса
+  ключ остаётся `in_progress` до TTL, а не выполняется повторно.
+- Очистка истёкших ключей — `DeleteExpired` в maintenance-команде/cron; скрытых
+  фоновых goroutine в библиотеке нет.
 - `CSRF` обязателен для cookie-based auth на unsafe-методах; webhooks и
   bearer-token API исключаются через `Skip`.
 - Модуль возвращает `http.Handler`, приложение монтирует его с версией API:

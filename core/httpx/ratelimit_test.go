@@ -180,3 +180,20 @@ func TestRateLimitWithFailsOpen(t *testing.T) {
 		t.Fatalf("status = %d", recorder.Code)
 	}
 }
+
+func TestRateLimitWithObservesOutcomes(t *testing.T) {
+	var outcomes []string
+	observe := func(event httpx.RateLimitEvent) {
+		outcomes = append(outcomes, event.Outcome)
+	}
+
+	denied := rateLimitWithHandler(t, stubLimiter{allowed: false, retry: time.Second}, httpx.RateLimitMiddlewareConfig{Observe: observe})
+	serve(denied, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	allowed := rateLimitWithHandler(t, stubLimiter{allowed: true}, httpx.RateLimitMiddlewareConfig{Observe: observe})
+	serve(allowed, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if strings.Join(outcomes, ",") != "denied,allowed" {
+		t.Fatalf("outcomes = %v", outcomes)
+	}
+}

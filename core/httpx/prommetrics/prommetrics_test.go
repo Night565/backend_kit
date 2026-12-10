@@ -100,3 +100,44 @@ func TestMetricsRegistryIsolation(t *testing.T) {
 		t.Fatalf("registries are not isolated: %d vs %d", len(firstFamilies), len(secondFamilies))
 	}
 }
+
+func TestMetricsCollectRateLimitAndIdempotency(t *testing.T) {
+	metrics := prommetrics.New()
+	metrics.ObserveRateLimit(httpx.RateLimitEvent{Outcome: httpx.RateLimitOutcomeDenied})
+	metrics.ObserveRateLimit(httpx.RateLimitEvent{Outcome: httpx.RateLimitOutcomeAllowed})
+	metrics.ObserveIdempotency(httpx.IdempotencyEvent{Outcome: httpx.IdempotencyOutcomeReplayed})
+
+	families, err := metrics.Registry().Gather()
+	if err != nil {
+		t.Fatalf("gather: %v", err)
+	}
+
+	values := map[string]map[string]float64{}
+	for _, family := range families {
+		for _, metric := range family.GetMetric() {
+			labels := map[string]string{}
+			for _, label := range metric.GetLabel() {
+				labels[label.GetName()] = label.GetValue()
+			}
+			if labels["outcome"] == "" {
+				continue
+			}
+			if values[family.GetName()] == nil {
+				values[family.GetName()] = map[string]float64{}
+			}
+			if metric.GetCounter() != nil {
+				values[family.GetName()][labels["outcome"]] = metric.GetCounter().GetValue()
+			}
+		}
+	}
+
+	if values["kit_rate_limit_decisions_total"]["denied"] != 1 {
+		t.Fatalf("rate limit denied = %v", values["kit_rate_limit_decisions_total"])
+	}
+	if values["kit_rate_limit_decisions_total"]["allowed"] != 1 {
+		t.Fatalf("rate limit allowed = %v", values["kit_rate_limit_decisions_total"])
+	}
+	if values["kit_idempotency_requests_total"]["replayed"] != 1 {
+		t.Fatalf("idempotency replayed = %v", values["kit_idempotency_requests_total"])
+	}
+}

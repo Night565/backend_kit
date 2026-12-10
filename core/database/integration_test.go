@@ -133,3 +133,30 @@ func TestIsNotFound(t *testing.T) {
 		t.Fatal("not-found error classified as unique violation")
 	}
 }
+
+func TestStatementTimeoutApplied(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	ctx := context.Background()
+	pool, err := database.Open(ctx, database.Config{
+		DSN:              dsn,
+		MaxConns:         1,
+		ConnectTimeout:   5 * time.Second,
+		StatementTimeout: 2 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("open pool: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	var value string
+	if err := pool.QueryRow(ctx, "SHOW statement_timeout").Scan(&value); err != nil {
+		t.Fatalf("show statement_timeout: %v", err)
+	}
+	if value != "2s" {
+		t.Fatalf("statement_timeout = %q", value)
+	}
+}

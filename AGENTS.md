@@ -106,6 +106,11 @@ Domain. Compose root — в клиентском приложении, не в C
 ## База данных и миграции
 
 - Пул `pgxpool` создаётся один раз и передаётся модулям.
+- `database.Config.StatementTimeout` задаёт `statement_timeout` для соединений
+  пула; ноль оставляет серверное значение. Миграции используют отдельный handle
+  и этот параметр не наследуют.
+- `core/database/pgxmetrics` — опциональный Prometheus collector для пула;
+  регистрируется в registry приложения, глобальный registry не используется.
 - Репозитории принимают `database.DBTX`, чтобы работать и с пулом, и с `pgx.Tx`.
 - Транзакция открывается в Application use case через `TxManager.InTx`, не в
   middleware.
@@ -168,6 +173,9 @@ RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
   ограничивается сверху, cursor непрозрачен и не интерпретируется в core.
 - Метрики — через `MetricsMiddleware` и `prommetrics`; route label не должен
   содержать сырой путь с идентификаторами (кардинальность).
+- Метрики пула — через `pgxmetrics`; метрики лимитера и идемпотентности — через
+  `ObserveRateLimit`/`ObserveIdempotency` с ограниченным набором outcome. Не
+  добавляй в labels ключи, email, пути и другие значения высокой кардинальности.
 - Tracing — только через `httpx.Tracing` с явным `Provider`. Без provider
   middleware полностью no-op; SDK, экспортёр и sampling настраивает приложение.
   Tracing ставится до AccessLog, чтобы `trace_id` попал в лог. Core не использует

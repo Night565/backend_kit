@@ -57,7 +57,11 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 
 	var rateLimitMiddleware func(http.Handler) http.Handler
 	if limiter != nil {
-		middleware, err := httpx.RateLimitWith(limiter, httpx.RateLimitMiddlewareConfig{FailOpen: true})
+		rateLimitConfig := httpx.RateLimitMiddlewareConfig{FailOpen: true}
+		if metrics != nil {
+			rateLimitConfig.Observe = metrics.ObserveRateLimit
+		}
+		middleware, err := httpx.RateLimitWith(limiter, rateLimitConfig)
 		if err != nil {
 			return nil, err
 		}

@@ -16,10 +16,11 @@ type Config struct {
 	} `yaml:"app"`
 
 	Postgres struct {
-		DSNEnv         string        `yaml:"dsn_env" env:"APP_POSTGRES_DSN_ENV" validate:"required"`
-		MaxConns       int32         `yaml:"max_conns" env:"APP_POSTGRES_MAX_CONNS"`
-		MinConns       int32         `yaml:"min_conns" env:"APP_POSTGRES_MIN_CONNS"`
-		ConnectTimeout time.Duration `yaml:"connect_timeout" env:"APP_POSTGRES_CONNECT_TIMEOUT"`
+		DSNEnv           string        `yaml:"dsn_env" env:"APP_POSTGRES_DSN_ENV" validate:"required"`
+		MaxConns         int32         `yaml:"max_conns" env:"APP_POSTGRES_MAX_CONNS"`
+		MinConns         int32         `yaml:"min_conns" env:"APP_POSTGRES_MIN_CONNS"`
+		ConnectTimeout   time.Duration `yaml:"connect_timeout" env:"APP_POSTGRES_CONNECT_TIMEOUT"`
+		StatementTimeout time.Duration `yaml:"statement_timeout" env:"APP_POSTGRES_STATEMENT_TIMEOUT"`
 	} `yaml:"postgres"`
 
 	Log struct {

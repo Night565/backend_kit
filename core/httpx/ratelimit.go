@@ -33,7 +33,21 @@ type RateLimitConfig struct {
 type RateLimitMiddlewareConfig struct {
 	KeyFunc  func(*http.Request) string
 	FailOpen bool
+	Observe  func(RateLimitEvent)
 }
+
+type RateLimitEvent struct {
+	Key        string
+	Outcome    string
+	RetryAfter time.Duration
+	Err        error
+}
+
+const (
+	RateLimitOutcomeAllowed = "allowed"
+	RateLimitOutcomeDenied  = "denied"
+	RateLimitOutcomeError   = "error"
+)
 
 func NewMemoryRateLimiter(cfg RateLimitConfig) (RateLimiter, error) {
 	if cfg.Rate <= 0 {
@@ -85,9 +99,15 @@ func RateLimitWith(limiter RateLimiter, cfg RateLimitMiddlewareConfig) (func(htt
 			if key == "" {
 				key = "unknown"
 			}
+			observe := func(event RateLimitEvent) {
+				if cfg.Observe != nil {
+					cfg.Observe(event)
+				}
+			}
 
 			allowed, retryAfter, err := limiter.Allow(r.Context(), key)
 			if err != nil {
+				observe(RateLimitEvent{Key: key, Outcome: RateLimitOutcomeError, Err: err})
 				logger.FromContext(r.Context()).Warn("rate limiter failed", "error", err)
 				if cfg.FailOpen {
 					next.ServeHTTP(w, r)
@@ -98,6 +118,7 @@ func RateLimitWith(limiter RateLimiter, cfg RateLimitMiddlewareConfig) (func(htt
 			}
 
 			if !allowed {
+				observe(RateLimitEvent{Key: key, Outcome: RateLimitOutcomeDenied, RetryAfter: retryAfter})
 				seconds := int(math.Ceil(retryAfter.Seconds()))
 				if seconds < 1 {
 					seconds = 1
@@ -107,6 +128,7 @@ func RateLimitWith(limiter RateLimiter, cfg RateLimitMiddlewareConfig) (func(htt
 				return
 			}
 
+			observe(RateLimitEvent{Key: key, Outcome: RateLimitOutcomeAllowed})
 			next.ServeHTTP(w, r)
 		})
 	}, nil

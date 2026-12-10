@@ -278,3 +278,21 @@ func TestMemoryIdempotencyStoreExpiresRecords(t *testing.T) {
 		t.Fatalf("Begin after expiry = %v, %v", created, err)
 	}
 }
+
+func TestIdempotencyObservesOutcomes(t *testing.T) {
+	var outcomes []string
+	handler := newIdempotentHandler(t, httpx.IdempotencyConfig{
+		Store:      httpx.NewMemoryIdempotencyStore(),
+		RequireKey: true,
+		Observe: func(event httpx.IdempotencyEvent) {
+			outcomes = append(outcomes, event.Outcome)
+		},
+	})
+
+	handler.handler.ServeHTTP(httptest.NewRecorder(), idempotentRequest("key-1", `{}`))
+	handler.handler.ServeHTTP(httptest.NewRecorder(), idempotentRequest("key-1", `{}`))
+
+	if strings.Join(outcomes, ",") != "stored,replayed" {
+		t.Fatalf("outcomes = %v", outcomes)
+	}
+}

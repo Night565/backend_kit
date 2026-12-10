@@ -44,7 +44,27 @@ type IdempotencyConfig struct {
 	MaxRequestBody  int64
 	MaxResponseBody int64
 	Skip            func(*http.Request) bool
+	Observe         func(IdempotencyEvent)
 }
+
+type IdempotencyEvent struct {
+	Outcome string
+	Err     error
+}
+
+const (
+	IdempotencyOutcomeSkipped      = "skipped"
+	IdempotencyOutcomeMissingKey   = "missing_key"
+	IdempotencyOutcomeInvalidKey   = "invalid_key"
+	IdempotencyOutcomeRequestError = "request_error"
+	IdempotencyOutcomeStoreError   = "store_error"
+	IdempotencyOutcomeConflict     = "conflict"
+	IdempotencyOutcomeInProgress   = "in_progress"
+	IdempotencyOutcomeReplayed     = "replayed"
+	IdempotencyOutcomeServerError  = "server_error"
+	IdempotencyOutcomeOversized    = "oversized"
+	IdempotencyOutcomeStored       = "stored"
+)
 
 func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error) {
 	if cfg.Store == nil {
@@ -72,11 +92,18 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			observe := func(outcome string, err error) {
+				if cfg.Observe != nil {
+					cfg.Observe(IdempotencyEvent{Outcome: outcome, Err: err})
+				}
+			}
+
 			if !cfg.Methods[r.Method] {
 				next.ServeHTTP(w, r)
 				return
 			}
 			if cfg.Skip != nil && cfg.Skip(r) {
+				observe(IdempotencyOutcomeSkipped, nil)
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -84,19 +111,23 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 			key := strings.TrimSpace(r.Header.Get(cfg.HeaderName))
 			if key == "" {
 				if cfg.RequireKey {
+					observe(IdempotencyOutcomeMissingKey, nil)
 					WriteError(w, r, apperrors.InvalidRequest(cfg.HeaderName+" header is required"))
 					return
 				}
+				observe(IdempotencyOutcomeSkipped, nil)
 				next.ServeHTTP(w, r)
 				return
 			}
 			if !validIdempotencyKey(key) {
+				observe(IdempotencyOutcomeInvalidKey, nil)
 				WriteError(w, r, apperrors.InvalidRequest(cfg.HeaderName+" header is invalid"))
 				return
 			}
 
 			body, err := readRequestBody(w, r, cfg.MaxRequestBody)
 			if err != nil {
+				observe(IdempotencyOutcomeRequestError, err)
 				WriteError(w, r, err)
 				return
 			}
@@ -104,19 +135,23 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 			fingerprint := requestFingerprint(r, body)
 			record, created, err := cfg.Store.Begin(r.Context(), key, fingerprint, cfg.TTL)
 			if err != nil {
+				observe(IdempotencyOutcomeStoreError, err)
 				WriteError(w, r, apperrors.Internal(err))
 				return
 			}
 
 			if !created {
 				if record.Fingerprint != fingerprint {
+					observe(IdempotencyOutcomeConflict, nil)
 					WriteError(w, r, apperrors.Conflict("Idempotency key was reused with a different request"))
 					return
 				}
 				if record.InProgress {
+					observe(IdempotencyOutcomeInProgress, nil)
 					WriteError(w, r, apperrors.Conflict("Request with this idempotency key is already in progress"))
 					return
 				}
+				observe(IdempotencyOutcomeReplayed, nil)
 				replay(w, record)
 				return
 			}
@@ -133,11 +168,13 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 
 			status := capture.Status()
 			if status >= http.StatusInternalServerError {
+				observe(IdempotencyOutcomeServerError, nil)
 				capture.Commit()
 				return
 			}
 
 			if capture.Overflowed() {
+				observe(IdempotencyOutcomeOversized, nil)
 				logger.FromContext(r.Context()).Warn("idempotent response exceeded buffer and was not stored",
 					"status", status,
 					"method", r.Method,
@@ -153,7 +190,10 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 				Body:        capture.SnapshotBody(),
 			}
 			if err := cfg.Store.Complete(context.WithoutCancel(r.Context()), key, record, cfg.TTL); err != nil {
+				observe(IdempotencyOutcomeStoreError, err)
 				logger.FromContext(r.Context()).Error("idempotency store completion failed", "error", err)
+			} else {
+				observe(IdempotencyOutcomeStored, nil)
 			}
 			completed = true
 			capture.Commit()

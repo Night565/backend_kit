@@ -75,6 +75,18 @@ export DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode
 В логах DSN, пароли, токены, cookie и заголовок authorization заменяются на
 `[REDACTED]`.
 
+## Метрики
+
+Если в приложении подключён `prommetrics`, `/metrics` отдаёт:
+
+- `kit_http_requests_total`, `kit_http_request_duration_seconds`, `kit_http_requests_in_flight`
+- `kit_db_pool_*` — соединения, ожидания и закрытия пула (`pgxmetrics`)
+- `kit_rate_limit_decisions_total{outcome}`
+- `kit_idempotency_requests_total{outcome}`
+
+`postgres.statement_timeout` ограничивает время выполнения запроса; в демо — 5s.
+Миграции этот лимит не наследуют.
+
 ## Rate limiting
 
 Демо ограничивает `/api/v1` через `httpx.RateLimitWith`. Без

@@ -9,6 +9,7 @@ import (
 	ratelimit "golang.org/x/time/rate"
 
 	"github.com/Night565/backend_kit/core/database"
+	"github.com/Night565/backend_kit/core/database/pgxmetrics"
 	"github.com/Night565/backend_kit/core/events"
 	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/core/httpx/prommetrics"
@@ -34,10 +35,11 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	}
 
 	pool, err := database.Open(ctx, database.Config{
-		DSN:            dsn.Reveal(),
-		MaxConns:       cfg.Postgres.MaxConns,
-		MinConns:       cfg.Postgres.MinConns,
-		ConnectTimeout: cfg.Postgres.ConnectTimeout,
+		DSN:              dsn.Reveal(),
+		MaxConns:         cfg.Postgres.MaxConns,
+		MinConns:         cfg.Postgres.MinConns,
+		ConnectTimeout:   cfg.Postgres.ConnectTimeout,
+		StatementTimeout: cfg.Postgres.StatementTimeout,
 	})
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
@@ -48,6 +50,11 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	_ = bus
 
 	metrics := prommetrics.New()
+	dbMetrics, err := pgxmetrics.New(pool)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+	metrics.Registry().MustRegister(dbMetrics)
 
 	limiter, closeLimiter, err := newRateLimiter(cfg)
 	if err != nil {

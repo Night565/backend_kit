@@ -8,6 +8,7 @@ postgres:
   max_conns: 10
   min_conns: 1
   connect_timeout: 5s
+  statement_timeout: 5s
 
 log:
   level: info

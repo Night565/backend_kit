@@ -20,6 +20,8 @@ type Config struct {
 	HealthCheckPeriod time.Duration `yaml:"health_check_period" env:"HEALTH_CHECK_PERIOD"`
 
 	ConnectTimeout time.Duration `yaml:"connect_timeout" env:"CONNECT_TIMEOUT"`
+
+	StatementTimeout time.Duration `yaml:"statement_timeout" env:"STATEMENT_TIMEOUT"`
 }
 
 const (
@@ -42,6 +44,9 @@ func (c *Config) Validate() error {
 	}
 	if c.MaxConnLifetime < 0 || c.MaxConnIdleTime < 0 || c.HealthCheckPeriod < 0 || c.ConnectTimeout < 0 {
 		return fmt.Errorf("database: durations must not be negative")
+	}
+	if c.StatementTimeout < 0 {
+		return fmt.Errorf("database: statement_timeout must not be negative")
 	}
 	return nil
 }

@@ -1,0 +1,174 @@
+# AGENTS.md
+
+Инструкции для AI-агентов и разработчиков, работающих в этом репозитории.
+
+## Что это за проект
+
+`github.com/Night565/backend_kit` — внутренняя Go-библиотека веб-студии: набор
+независимо подключаемых модулей и общая инфраструктура для backend-части
+клиентских сайтов.
+
+- Один Go-модуль, один репозиторий. Модули — пакетные наборы внутри него.
+- Архитектура: модульный монолит + Clean Architecture + прагматичный CQRS.
+- Go 1.24.0, PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
+- Текущее состояние: готов Core и демо `examples/company-site`. Следующий этап —
+  Auth. Публичный API модулей ещё не стабилизирован (`v0.x`).
+
+Подробности: `README.md`, `docs/architecture/overview.md`,
+`docs/module-guidelines.md`, ADR в `docs/decisions/`.
+
+## Команды
+
+```bash
+make check                  # gofmt + go vet + go test, обязательный минимум
+make test                   # unit-тесты; integration пропускаются
+make test-integration       # тесты с TEST_DATABASE_URL (нужен PostgreSQL)
+make race                   # go test -race
+make build                  # сборка всех пакетов
+make run                    # демо-приложение на :8080
+make up / make down         # PostgreSQL через docker compose
+make migrate-up/down/status/version
+```
+
+Integration-тесты пропускаются, если не задан `TEST_DATABASE_URL`. Для локального
+прогона:
+
+```bash
+make up
+make test-integration DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode=disable'
+```
+
+Перед завершением любой задачи запускай `make check`. Если менялись запросы к БД
+или миграции — дополнительно integration-тесты.
+
+## Структура
+
+```text
+core/                # технические примитивы, без бизнес-логики
+  errors/            # коды ошибок и HTTP-маппинг
+  clock/             # Clock + Fake
+  validation/        # validator/v10 -> field errors
+  config/            # YAML + env, Secret
+  logger/            # slog, redaction, request id
+  database/          # pgxpool, DBTX, TxManager
+  httpx/             # server, middleware, JSON-контракт, health
+  events/            # синхронный in-process bus
+  migrations/        # goose runner
+examples/company-site/  # демо: composition root, роутер, миграция, CLI
+docs/                # архитектура, ADR, правила модулей
+```
+
+Зависимости направлены только внутрь: Delivery/Infrastructure → Application →
+Domain. Compose root — в клиентском приложении, не в Core.
+
+## Жёсткие правила
+
+1. **Не импортировать `internal` другого модуля.** Публичный контракт модуля —
+   только его корневой пакет (`modules/auth`).
+2. **Не обращаться к чужим таблицам.** Модуль владеет своими таблицами и
+   миграциями.
+3. **Не вызывать HTTP соседнего модуля** внутри процесса — только Go-интерфейс
+   или событие.
+4. **Нет глобального состояния и service locator.** Все зависимости передаются
+   через конструкторы из composition root.
+5. **Core не содержит бизнес-логики** пользователей, товаров, заказов.
+6. **Секреты не попадают в Git, YAML, логи и HTTP-ответы.** DSN читается из env
+   через `config.SecretFromEnv`.
+7. **Публичный API меньше реализации.** Экспортировать только нужное клиентам и
+   соседним модулям.
+
+## Стиль кода
+
+- Код в проекте намеренно **без комментариев** (Go, SQL, YAML, Makefile).
+  Пояснения и решения живут в `docs/` и ADR. Не добавляй комментарии без явной
+  просьбы.
+- Исключения, которые нельзя удалять: `//go:embed`, `//go:build`, `-- +goose Up`,
+  `-- +goose Down`.
+- Форматирование — только `gofmt`. Импорты группируются: stdlib, внешние,
+  локальные.
+- Ошибки — через `core/errors` и `httpx.WriteError`; не использовать
+  `http.Error` и не отдавать клиенту cause, SQL или stack trace.
+- Успешные ответы — `httpx.WriteJSON` с конвертом `{"data": ...}`.
+- Логи — через `logger.FromContext(ctx)`; чувствительные ключи редактируются
+  автоматически, но значения секретов всё равно не передавай.
+- Не логировать query string, пароли, токены, cookie, DSN.
+
+## Конфигурация
+
+- Каждое приложение объявляет свою структуру и передаёт модулю только её часть.
+- `core/config` парсит YAML строго (неизвестный ключ — ошибка) и применяет env
+  по тегу `env`; обязательные поля — тег `validate:"required"`.
+- Env-переопределения поддерживают скаляры и `time.Duration`, но не срезы и не
+  вложенные структуры.
+- Секреты: поле `config.Secret`, имя env-переменной хранится в YAML
+  (`dsn_env: DATABASE_URL`).
+
+## База данных и миграции
+
+- Пул `pgxpool` создаётся один раз и передаётся модулям.
+- Репозитории принимают `database.DBTX`, чтобы работать и с пулом, и с `pgx.Tx`.
+- Транзакция открывается в Application use case через `TxManager.InTx`, не в
+  middleware.
+- Все SQL-параметры — через placeholders; имена колонок и сортировки — только из
+  белого списка.
+- Миграции — SQL-first goose, embedded через `embed.FS`, запускаются отдельной
+  командой. Не изменять уже применённые миграции, добавлять новую.
+- Версии миграций должны быть уникальны в приложении; имя таблицы истории можно
+  задать в `migrations.Config`.
+
+## HTTP
+
+Порядок middleware в приложении:
+
+```text
+RequestID -> Recover -> AccessLog -> SecurityHeaders -> CORS -> router -> handler
+```
+
+- Модуль возвращает `http.Handler`, приложение монтирует его с версией API:
+  `router.Mount("/api/v1/auth", authModule.Handler())`.
+- Неизвестный маршрут/метод — JSON-контракт (`httpx.NotFound`,
+  `httpx.MethodNotAllowed`).
+- Health: `/health/live` не трогает зависимости, `/health/ready` проверяет их с
+  таймаутом и отдаёт 503 при сбое.
+- CORS — точный список origins; wildcard с credentials запрещён.
+
+## Тесты
+
+- Unit: Domain/Application с фейковыми портами, без БД и сети.
+- Integration: реальная PostgreSQL, gated по `TEST_DATABASE_URL`, всегда со
+  `t.Skip`, если переменная не задана.
+- HTTP: `httptest` для статусов, JSON-контракта и middleware.
+- Для тестов используй `logger.Nop()` и `clock.NewFake`, чтобы не шуметь в выводе
+  и не зависеть от времени.
+- Новый код без тестов не принимается, если это поведение, а не тривиальный
+  геттер.
+
+## Работа с зависимостями
+
+- Не добавляй новую библиотеку без необходимости; сначала stdlib.
+- Go baseline — 1.24.0. Не поднимай версии зависимостей, требующие Go > 1.24,
+  без отдельного ADR.
+- В `go.mod` закреплён `github.com/rogpeppe/go-internal v1.14.1` — он нужен, чтобы
+  `go mod tidy` не тянул версию, требующую Go 1.25. Не удаляй его.
+- После изменения зависимостей запускай `go mod tidy` и `make check`.
+
+## Добавление модуля
+
+1. Создай `modules/<name>` с публичным пакетом (`module.go`, `config.go`,
+   `api.go`) и `internal/{domain,application,adapters}`.
+2. `New(Config)` валидирует зависимости; модуль не читает глобальный конфиг, не
+   создаёт пул и не слушает порт.
+3. Верни `Handler() http.Handler`, если модуль предоставляет HTTP API.
+4. Добавь миграции с уникальными версиями и `embed`.
+5. Напиши unit-, integration- и HTTP-тесты.
+6. Подключи модуль в `examples/company-site` и обнови документацию.
+7. Прогони `make check` и integration-тесты.
+
+Definition of Done модуля — раздел 10.3 технического задания.
+
+## Git
+
+- Ветка под задачу, не работать напрямую в `main`.
+- Коммиты в стиле Conventional Commits: `feat(core): ...`, `fix(auth): ...`,
+  `docs: ...`, `style: ...`.
+- Не коммитить секреты, локальные конфиги, бинарники и артефакты тестов.

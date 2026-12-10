@@ -51,6 +51,10 @@ func Conflict(message string) *Error {
 	return New(CodeConflict, message)
 }
 
+func PreconditionFailed(message string) *Error {
+	return New(CodePreconditionFailed, message)
+}
+
 func RateLimited(message string) *Error {
 	return New(CodeRateLimited, message)
 }

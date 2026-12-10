@@ -212,6 +212,7 @@ components:
             - not_found
             - method_not_allowed
             - conflict
+            - precondition_failed
             - rate_limited
             - payload_too_large
             - unsupported_media_type
@@ -260,6 +261,16 @@ components:
             error:
               code: method_not_allowed
               message: Method not allowed
+    PreconditionFailed:
+      description: If-Match does not match the current resource version
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: precondition_failed
+              message: Precondition failed
     InternalError:
       description: Unexpected server error
       content:

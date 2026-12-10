@@ -8,6 +8,7 @@ var statusByCode = map[Code]int{
 	CodeNotFound:             404,
 	CodeMethodNotAllowed:     405,
 	CodeConflict:             409,
+	CodePreconditionFailed:   412,
 	CodeRateLimited:          429,
 	CodePayloadTooLarge:      413,
 	CodeUnsupportedMediaType: 415,

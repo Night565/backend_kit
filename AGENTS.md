@@ -176,6 +176,10 @@ RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
   со спекой и валидирует её через kin-openapi.
 - Новые модули документируют свои endpoints отдельным OpenAPI-фрагментом или
   разделом в `docs/modules/`; не дублируй коды ошибок, используй enum из core.
+- Конкурентные изменения защищаются `ETag` + `If-Match`: GET выставляет ETag,
+  изменяющий handler вызывает `httpx.CheckIfMatch` и возвращает 412 при
+  несовпадении. Для кэширования GET используй `CheckIfNoneMatch` + `NotModified`.
+  Проверка в handler'е не заменяет compare-and-swap в репозитории.
 - Метрики — через `MetricsMiddleware` и `prommetrics`; route label не должен
   содержать сырой путь с идентификаторами (кардинальность).
 - Метрики пула — через `pgxmetrics`; метрики лимитера и идемпотентности — через

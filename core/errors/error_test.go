@@ -38,6 +38,7 @@ func TestHTTPStatusMapping(t *testing.T) {
 		{apperrors.Forbidden(""), 403},
 		{apperrors.NotFound(""), 404},
 		{apperrors.Conflict(""), 409},
+		{apperrors.PreconditionFailed(""), 412},
 		{apperrors.RateLimited(""), 429},
 		{apperrors.PayloadTooLarge(""), 413},
 		{apperrors.UnsupportedMediaType(""), 415},

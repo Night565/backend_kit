@@ -17,6 +17,8 @@ const (
 
 	CodeConflict Code = "conflict"
 
+	CodePreconditionFailed Code = "precondition_failed"
+
 	CodeRateLimited Code = "rate_limited"
 
 	CodePayloadTooLarge Code = "payload_too_large"
@@ -39,6 +41,7 @@ func defaultMessages() map[Code]string {
 		CodeNotFound:             "Resource not found",
 		CodeMethodNotAllowed:     "Method not allowed",
 		CodeConflict:             "Conflict",
+		CodePreconditionFailed:   "Precondition failed",
 		CodeRateLimited:          "Too many requests",
 		CodePayloadTooLarge:      "Request body is too large",
 		CodeUnsupportedMediaType: "Unsupported media type",

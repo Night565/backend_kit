@@ -86,8 +86,11 @@ func TestDecodeJSONRejectsWrongContentType(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	decodeHandler(0).ServeHTTP(recorder, request)
 
-	if recorder.Code != http.StatusBadRequest {
+	if recorder.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("status = %d", recorder.Code)
+	}
+	if !strings.Contains(recorder.Body.String(), `"code":"unsupported_media_type"`) {
+		t.Fatalf("unexpected body: %s", recorder.Body.String())
 	}
 }
 
@@ -107,10 +110,10 @@ func TestDecodeJSONEnforcesLimit(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	decodeHandler(16).ServeHTTP(recorder, postJSON(`{"name":"a very long value that exceeds the limit"}`))
 
-	if recorder.Code != http.StatusBadRequest {
+	if recorder.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d", recorder.Code)
 	}
-	if !strings.Contains(recorder.Body.String(), "too large") {
+	if !strings.Contains(recorder.Body.String(), `"code":"payload_too_large"`) {
 		t.Fatalf("unexpected body: %s", recorder.Body.String())
 	}
 }

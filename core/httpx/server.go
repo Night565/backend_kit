@@ -23,12 +23,17 @@ type ServerConfig struct {
 
 	IdleTimeout time.Duration `yaml:"idle_timeout" env:"IDLE_TIMEOUT"`
 
+	MaxHeaderBytes int `yaml:"max_header_bytes" env:"MAX_HEADER_BYTES"`
+
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout" env:"SHUTDOWN_TIMEOUT"`
 }
 
 func (c *ServerConfig) Validate() error {
 	if c.Addr == "" {
 		return fmt.Errorf("httpx: server addr is required")
+	}
+	if c.MaxHeaderBytes < 0 {
+		return fmt.Errorf("httpx: max_header_bytes must not be negative")
 	}
 	for name, value := range map[string]time.Duration{
 		"read_header_timeout": c.ReadHeaderTimeout,
@@ -56,6 +61,9 @@ func (c ServerConfig) withDefaults() ServerConfig {
 	}
 	if c.IdleTimeout == 0 {
 		c.IdleTimeout = 60 * time.Second
+	}
+	if c.MaxHeaderBytes == 0 {
+		c.MaxHeaderBytes = 64 << 10
 	}
 	if c.ShutdownTimeout == 0 {
 		c.ShutdownTimeout = 10 * time.Second
@@ -91,6 +99,7 @@ func NewServer(cfg ServerConfig, handler http.Handler, log *slog.Logger) (*Serve
 			ReadTimeout:       cfg.ReadTimeout,
 			WriteTimeout:      cfg.WriteTimeout,
 			IdleTimeout:       cfg.IdleTimeout,
+			MaxHeaderBytes:    cfg.MaxHeaderBytes,
 		},
 	}, nil
 }

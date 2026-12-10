@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net"
@@ -38,7 +39,7 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			requestID := logger.RequestID(r.Context())
-			tracker := &recoverWriter{ResponseWriter: w}
+			tracker := &trackingWriter{ResponseWriter: w}
 
 			defer func() {
 				recovered := recover()
@@ -69,30 +70,63 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-type recoverWriter struct {
+type trackingWriter struct {
 	http.ResponseWriter
 	wroteHeader bool
 }
 
-func (w *recoverWriter) WriteHeader(code int) {
+func (w *trackingWriter) WriteHeader(code int) {
 	if !w.wroteHeader {
 		w.wroteHeader = true
 	}
 	w.ResponseWriter.WriteHeader(code)
 }
 
-func (w *recoverWriter) Write(data []byte) (int, error) {
+func (w *trackingWriter) Write(data []byte) (int, error) {
 	if !w.wroteHeader {
 		w.WriteHeader(http.StatusOK)
 	}
 	return w.ResponseWriter.Write(data)
 }
 
-func (w *recoverWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *trackingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-func (w *recoverWriter) Flush() {
+func (w *trackingWriter) Flush() {
 	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
+	}
+}
+
+func Timeout(timeout time.Duration) func(http.Handler) http.Handler {
+	if timeout <= 0 {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), timeout)
+			defer cancel()
+
+			tracker := &trackingWriter{ResponseWriter: w}
+			next.ServeHTTP(tracker, r.WithContext(ctx))
+
+			if tracker.wroteHeader {
+				return
+			}
+			if ctx.Err() == context.DeadlineExceeded {
+				WriteError(w, r, apperrors.RequestTimeout(""))
+			}
+		})
+	}
+}
+
+func MaxBodyBytes(limit int64) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if limit > 0 && r.Body != nil {
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
+			}
+			next.ServeHTTP(w, r)
+		})
 	}
 }
 

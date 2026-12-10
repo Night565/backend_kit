@@ -408,7 +408,7 @@ func (ts *testService) addSession(userID uuid.UUID, rawToken string, createdAt t
 	return session
 }
 
-func requireCode(t *testing.T, err error, code apperrors.Code) *apperrors.Error {
+func requireCode(t *testing.T, err error, code apperrors.Code) {
 	t.Helper()
 
 	appErr, ok := apperrors.From(err)
@@ -418,13 +418,18 @@ func requireCode(t *testing.T, err error, code apperrors.Code) *apperrors.Error 
 	if appErr.Code != code {
 		t.Fatalf("error code = %q, want %q (err: %v)", appErr.Code, code, err)
 	}
-	return appErr
 }
 
 func requireDetail(t *testing.T, err error, field, code string) {
 	t.Helper()
 
-	appErr := requireCode(t, err, apperrors.CodeValidation)
+	appErr, ok := apperrors.From(err)
+	if !ok {
+		t.Fatalf("expected application error, got %v", err)
+	}
+	if appErr.Code != apperrors.CodeValidation {
+		t.Fatalf("error code = %q, want %q (err: %v)", appErr.Code, apperrors.CodeValidation, err)
+	}
 	for _, detail := range appErr.Details {
 		if detail.Field == field && detail.Code == code {
 			return

@@ -252,3 +252,30 @@ func TestStoreDeleteExpired(t *testing.T) {
 		t.Fatalf("deleted = %d", deleted)
 	}
 }
+
+func TestStorePurgeExpiredAcrossBatches(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+
+	for i := 0; i < 5; i++ {
+		key := fmt.Sprintf("expired-%d", i)
+		if _, created, err := store.Begin(ctx, key, "fp", -time.Second); err != nil || !created {
+			t.Fatalf("Begin = %v, %v", created, err)
+		}
+	}
+	if _, created, err := store.Begin(ctx, "active", "fp", time.Hour); err != nil || !created {
+		t.Fatalf("Begin active = %v, %v", created, err)
+	}
+
+	total, err := store.PurgeExpired(ctx, 2)
+	if err != nil {
+		t.Fatalf("PurgeExpired: %v", err)
+	}
+	if total != 5 {
+		t.Fatalf("purged = %d", total)
+	}
+
+	if _, created, err := store.Begin(ctx, "active", "fp", time.Hour); err != nil || created {
+		t.Fatalf("active record was purged: created=%v err=%v", created, err)
+	}
+}

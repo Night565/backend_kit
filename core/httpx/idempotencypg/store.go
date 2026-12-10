@@ -133,6 +133,26 @@ WHERE key IN (
 	return tag.RowsAffected(), nil
 }
 
+func (s *Store) PurgeExpired(ctx context.Context, batchSize int) (int64, error) {
+	if batchSize <= 0 {
+		batchSize = 1000
+	}
+	var total int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		deleted, err := s.DeleteExpired(ctx, batchSize)
+		if err != nil {
+			return total, err
+		}
+		total += deleted
+		if deleted < int64(batchSize) {
+			return total, nil
+		}
+	}
+}
+
 func (s *Store) get(ctx context.Context, key string) (httpx.IdempotencyRecord, error) {
 	query := s.query(`SELECT fingerprint, in_progress, status, header, body, expires_at FROM %s WHERE key = $1`)
 	record, err := scanRecord(s.db.QueryRow(ctx, query, key))

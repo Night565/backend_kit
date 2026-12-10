@@ -140,8 +140,9 @@ RequestID -> RealIP -> Metrics -> AccessLog -> Recover -> Timeout
   приложения. `MemoryIdempotencyStore` — только для одного процесса и тестов.
   Помни: запись завершается после ответа handler, поэтому при падении процесса
   ключ остаётся `in_progress` до TTL, а не выполняется повторно.
-- Очистка истёкших ключей — `DeleteExpired` в maintenance-команде/cron; скрытых
-  фоновых goroutine в библиотеке нет.
+- Очистка истёкших ключей — `DeleteExpired`/`PurgeExpired` в
+  maintenance-команде (`make idempotency-cleanup`) или cron; скрытых фоновых
+  goroutine в библиотеке нет.
 - `CSRF` обязателен для cookie-based auth на unsafe-методах; webhooks и
   bearer-token API исключаются через `Skip`.
 - Модуль возвращает `http.Handler`, приложение монтирует его с версией API:

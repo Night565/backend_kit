@@ -3,7 +3,7 @@ GO ?= go
 DATABASE_URL ?= postgres://studio:studio@localhost:5432/backend_kit?sslmode=disable
 export DATABASE_URL
 
-.PHONY: up down build run test test-integration race fmt fmt-check vet check migrate-up migrate-down migrate-status migrate-version
+.PHONY: up down build run test test-integration race fmt fmt-check vet check migrate-up migrate-down migrate-status migrate-version idempotency-cleanup
 
 up:
 	docker compose up -d
@@ -48,3 +48,6 @@ migrate-status:
 
 migrate-version:
 	$(GO) run ./examples/company-site/cmd/migrate version
+
+idempotency-cleanup:
+	$(GO) run ./examples/company-site/cmd/idempotency-cleanup

@@ -85,6 +85,7 @@ export DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode
 | `make race` | тесты с race detector |
 | `make check` | gofmt + go vet + тесты |
 | `make migrate-up/down/status/version` | управление миграциями |
+| `make idempotency-cleanup` | удалить истёкшие ключи идемпотентности |
 
 ## HTTP-контракт
 

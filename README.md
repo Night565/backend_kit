@@ -177,6 +177,7 @@ GitHub Actions (`.github/workflows/ci.yml`) запускается на PR и pu
 - [Архитектура](docs/architecture/overview.md)
 - [Правила модулей](docs/module-guidelines.md)
 - [Коды ошибок](docs/error-codes.md)
+- [Модуль Auth](docs/modules/auth.md)
 - ADR: [репозиторий и Go](docs/decisions/0001-repository-and-go-version.md),
   [HTTP](docs/decisions/0002-http-stack.md),
   [БД и миграции](docs/decisions/0003-database-and-migrations.md),
@@ -184,6 +185,7 @@ GitHub Actions (`.github/workflows/ci.yml`) запускается на PR и pu
   [события](docs/decisions/0005-events.md),
   [логирование](docs/decisions/0006-logging.md),
   [конфигурация](docs/decisions/0007-configuration.md),
+  [аутентификация](docs/decisions/0008-auth.md),
   [OpenAPI](docs/decisions/0015-openapi-contract.md),
   [ETag](docs/decisions/0016-etag-if-match.md),
   [реестр ошибок](docs/decisions/0017-error-code-registry.md),

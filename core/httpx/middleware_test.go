@@ -181,6 +181,29 @@ func TestSecurityHeadersPreserveHandlerValues(t *testing.T) {
 	}
 }
 
+func TestSecurityHeadersConfig(t *testing.T) {
+	handler := httpx.SecurityHeaders(httpx.SecurityHeadersConfig{
+		HSTSMaxAge:            365 * 24 * time.Hour,
+		HSTSIncludeSubDomains: true,
+		HSTSPreload:           true,
+		ContentSecurityPolicy: "default-src 'none'",
+		FrameOptions:          "SAMEORIGIN",
+	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if got := recorder.Header().Get("Strict-Transport-Security"); got != "max-age=31536000; includeSubDomains; preload" {
+		t.Fatalf("HSTS = %q", got)
+	}
+	if got := recorder.Header().Get("Content-Security-Policy"); got != "default-src 'none'" {
+		t.Fatalf("CSP = %q", got)
+	}
+	if got := recorder.Header().Get("X-Frame-Options"); got != "SAMEORIGIN" {
+		t.Fatalf("X-Frame-Options = %q", got)
+	}
+}
+
 func TestChainOrder(t *testing.T) {
 	var order []string
 	middleware := func(name string) func(http.Handler) http.Handler {

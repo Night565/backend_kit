@@ -167,14 +167,56 @@ func AccessLog(base *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-func SecurityHeaders() func(http.Handler) http.Handler {
+type SecurityHeadersConfig struct {
+	HSTSMaxAge              time.Duration
+	HSTSIncludeSubDomains   bool
+	HSTSPreload             bool
+	ContentSecurityPolicy   string
+	FrameOptions            string
+	ReferrerPolicy          string
+	PermissionsPolicy       string
+	CrossOriginOpenerPolicy string
+}
+
+func SecurityHeaders(configs ...SecurityHeadersConfig) func(http.Handler) http.Handler {
+	cfg := SecurityHeadersConfig{}
+	if len(configs) > 0 {
+		cfg = configs[0]
+	}
+	if cfg.FrameOptions == "" {
+		cfg.FrameOptions = "DENY"
+	}
+	if cfg.ReferrerPolicy == "" {
+		cfg.ReferrerPolicy = "strict-origin-when-cross-origin"
+	}
+	if cfg.PermissionsPolicy == "" {
+		cfg.PermissionsPolicy = "camera=(), microphone=(), geolocation=()"
+	}
+	if cfg.CrossOriginOpenerPolicy == "" {
+		cfg.CrossOriginOpenerPolicy = "same-origin"
+	}
+
 	headers := map[string]string{
 		"X-Content-Type-Options":     "nosniff",
-		"X-Frame-Options":            "DENY",
-		"Referrer-Policy":            "strict-origin-when-cross-origin",
-		"Cross-Origin-Opener-Policy": "same-origin",
-		"Permissions-Policy":         "camera=(), microphone=(), geolocation=()",
+		"X-Frame-Options":            cfg.FrameOptions,
+		"Referrer-Policy":            cfg.ReferrerPolicy,
+		"Cross-Origin-Opener-Policy": cfg.CrossOriginOpenerPolicy,
+		"Permissions-Policy":         cfg.PermissionsPolicy,
 	}
+	if cfg.ContentSecurityPolicy != "" {
+		headers["Content-Security-Policy"] = cfg.ContentSecurityPolicy
+	}
+	if cfg.HSTSMaxAge > 0 {
+		value := fmt.Sprintf("max-age=%d", int(cfg.HSTSMaxAge.Seconds()))
+		if cfg.HSTSIncludeSubDomains {
+			value += "; includeSubDomains"
+		}
+		if cfg.HSTSPreload {
+			value += "; preload"
+		}
+		headers["Strict-Transport-Security"] = value
+	}
+
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			for name, value := range headers {

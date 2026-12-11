@@ -68,7 +68,16 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
-	router, err := httpapi.NewRouter(cfg, log, pool, metrics, limiter, authModule.Handler())
+	accessModule, err := NewAccessModule(cfg, log, pool, clock.New())
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+
+	router, err := httpapi.NewRouter(cfg, log, pool, metrics, limiter, httpapi.Modules{
+		AuthHandler:    authModule.Handler(),
+		AuthMiddleware: authModule.Middleware,
+		AccessHandler:  accessModule.Handler(),
+	})
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}

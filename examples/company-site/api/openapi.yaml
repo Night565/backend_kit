@@ -17,6 +17,8 @@ tags:
     description: Example business endpoints
   - name: auth
     description: Authentication and session management
+  - name: access
+    description: Authorization and permission set management
 paths:
   /api/v1/ping:
     get:
@@ -310,6 +312,99 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/v1/access/me:
+    get:
+      tags: [access]
+      operationId: accessMe
+      summary: Current user rights
+      security:
+        - authSession: []
+      responses:
+        "200":
+          description: Effective rights of the current user
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessRightsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/access/permissions:
+    get:
+      tags: [access]
+      operationId: accessGetPermissions
+      summary: Read the user role permission set
+      description: Available only to administrators. The ETag header carries the set version.
+      security:
+        - authSession: []
+      responses:
+        "200":
+          description: Permission set of the user role
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessPermissionsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [access]
+      operationId: accessUpdatePermissions
+      summary: Replace the user role permission set
+      description: |
+        Replaces the whole set. The required If-Match header must carry the ETag
+        from GET; a stale version is rejected with 412.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessPermissionsRequest"
+      responses:
+        "200":
+          description: Updated permission set
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessPermissionsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /health/live:
     get:
       tags: [system]
@@ -381,6 +476,11 @@ components:
         type: integer
         minimum: 1
         example: 10
+    ETag:
+      description: Resource version used with If-Match
+      schema:
+        type: string
+        example: '"3"'
   securitySchemes:
     authSession:
       type: apiKey
@@ -401,6 +501,14 @@ components:
       schema:
         type: string
         format: uuid
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag returned by GET /api/v1/access/permissions
+      schema:
+        type: string
+        example: '"3"'
   schemas:
     AuthCredentials:
       type: object
@@ -503,6 +611,62 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/AuthSession"
+    AccessPermission:
+      type: string
+      pattern: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'
+      maxLength: 128
+      example: content.article.read
+    AccessRights:
+      type: object
+      required: [superuser, permissions]
+      properties:
+        superuser:
+          type: boolean
+          description: Administrators bypass permission checks
+        permissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccessPermission"
+    AccessRightsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/AccessRights"
+    AccessPermissions:
+      type: object
+      required: [role, version, permissions, updated_at]
+      properties:
+        role:
+          type: string
+          enum: [user]
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        permissions:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/AccessPermission"
+        updated_at:
+          type: string
+          format: date-time
+    AccessPermissionsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/AccessPermissions"
+    AccessPermissionsRequest:
+      type: object
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/AccessPermission"
     DemoItem:
       type: object
       required: [id, name, created_at]

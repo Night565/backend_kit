@@ -22,7 +22,7 @@ func TestRouterServesPingAndHealth(t *testing.T) {
 	cfg.App.Name = "company-site"
 	cfg.App.Env = "development"
 
-	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, nil, nil)
+	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, nil, httpapi.Modules{})
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestRouterRejectsInvalidCORS(t *testing.T) {
 	cfg := &appconfig.Config{}
 	cfg.CORS.AllowedOrigins = []string{" "}
 
-	if _, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, nil, nil); err == nil {
+	if _, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, nil, httpapi.Modules{}); err == nil {
 		t.Fatal("expected an error for an empty CORS origin list")
 	}
 }
@@ -63,7 +63,7 @@ func TestRouterRejectsInvalidTrustedProxy(t *testing.T) {
 	cfg := &appconfig.Config{}
 	cfg.App.TrustedProxies = []string{"not-a-prefix"}
 
-	if _, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, nil, nil); err == nil {
+	if _, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, nil, httpapi.Modules{}); err == nil {
 		t.Fatal("expected an error for an invalid trusted proxy")
 	}
 }
@@ -72,7 +72,7 @@ func TestRouterServesMetrics(t *testing.T) {
 	cfg := &appconfig.Config{}
 	metrics := prommetrics.New()
 
-	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, metrics, nil, nil)
+	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, metrics, nil, httpapi.Modules{})
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
@@ -99,7 +99,7 @@ func (denyLimiter) Allow(context.Context, string) (bool, time.Duration, error) {
 func TestRouterRateLimitsAPIOnly(t *testing.T) {
 	cfg := &appconfig.Config{}
 
-	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, denyLimiter{}, nil)
+	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, nil, denyLimiter{}, httpapi.Modules{})
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestRouterMountsAuth(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, nil, nil, authHandler)
+	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, nil, nil, httpapi.Modules{AuthHandler: authHandler})
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestRouterMetricsUseFullMountedRoute(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, metrics, nil, authHandler)
+	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, metrics, nil, httpapi.Modules{AuthHandler: authHandler})
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}

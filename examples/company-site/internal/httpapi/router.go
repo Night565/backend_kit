@@ -21,7 +21,13 @@ import (
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics, limiter httpx.RateLimiter, authHandler http.Handler) (http.Handler, error) {
+type Modules struct {
+	AuthHandler    http.Handler
+	AuthMiddleware func(http.Handler) http.Handler
+	AccessHandler  http.Handler
+}
+
+func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics, limiter httpx.RateLimiter, modules Modules) (http.Handler, error) {
 	proxies, err := trustedProxies(cfg.App.TrustedProxies)
 	if err != nil {
 		return nil, err
@@ -55,6 +61,9 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 		}
 		router.Use(cors)
 	}
+	if modules.AuthMiddleware != nil {
+		router.Use(modules.AuthMiddleware)
+	}
 
 	if metrics != nil {
 		router.Get("/metrics", metrics.Handler().ServeHTTP)
@@ -82,8 +91,11 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 		rateLimitMiddleware = middleware
 	}
 
-	if authHandler != nil {
-		router.Mount("/api/v1/auth", authHandler)
+	if modules.AuthHandler != nil {
+		router.Mount("/api/v1/auth", modules.AuthHandler)
+	}
+	if modules.AccessHandler != nil {
+		router.Mount("/api/v1/access", modules.AccessHandler)
 	}
 
 	router.Route("/api/v1", func(r chi.Router) {

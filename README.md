@@ -4,8 +4,9 @@
 общая инфраструктура для backend-части клиентских сайтов.
 
 Текущее состояние: реализованы **Core**, модули **Auth**, **Access**, **Media**,
-**Forms** и **Notifications**, демонстрационное приложение подтверждает
-архитектуру компиляцией, тестами и реальным запуском. Следующий модуль — Content.
+**Forms**, **Content** и **Notifications**, демонстрационное приложение
+подтверждает архитектуру компиляцией, тестами и реальным запуском. Следующий
+этап — SEO и ecommerce.
 
 ## Требования
 
@@ -69,6 +70,7 @@ modules/
   access/       # permissions, admin-набор прав роли user
   media/        # изображения, варианты, выдача, очистка
   forms/        # динамические формы, заявки, антиспам, очистка
+  content/      # страницы, статьи, блоки, публикация, ревизии
   notifications/ # email-шаблоны, правила, очередь и SMTP-доставка
 ```
 
@@ -220,6 +222,52 @@ curl -H 'Content-Type: application/json' \
 Retention и очистка: `make forms-cleanup`. Полный контракт —
 [core/docs/modules/forms.md](core/docs/modules/forms.md).
 
+## Content
+
+Модуль `modules/content` смонтирован как `/api/v1/content`:
+
+- `GET /public/pages`, `GET /public/pages/{slug}` — опубликованные страницы;
+- `GET /public/articles`, `GET /public/articles/{slug}` — опубликованные статьи;
+- `GET|POST /pages`, `/articles` — списки и создание;
+- `GET|PUT|DELETE /pages/{id}`, `/articles/{id}` — чтение, замена, архивация;
+- `POST /pages/{id}/publish|unpublish|unarchive`;
+- `GET /pages/{id}/revisions`, `GET .../revisions/{revisionID}`;
+- `POST /pages/{id}/revisions/{revisionID}/restore`.
+
+Страницы и статьи хранят тело как JSONB-массив блоков (`heading`, `paragraph`,
+`image`, `gallery`, `quote`, `list`, `cta`) и SEO-поля. HTML и Markdown не
+принимаются: текстовые поля — plain text, клиент обязан их экранировать.
+Изображения адресуются по `asset_id` Media без проверки существования в Content.
+
+Опубликованная версия — неизменяемый снимок в `content_revisions`. Правки
+опубликованной записи меняют только черновик; сайт обновляется после повторной
+публикации. `published_at` в будущем даёт статус `scheduled`. Публичный API
+отдаёт только записи с прошедшей публикацией и поддерживает `ETag`.
+
+Права: `content.page.read`, `content.page.manage`, `content.article.read`,
+`content.article.manage`. Все unsafe-запросы требуют CSRF и `If-Match`.
+События `content.entry.published`, `content.entry.scheduled` и
+`content.entry.unpublished` публикуются после коммита.
+
+```bash
+# создать страницу (после login и CSRF bootstrap)
+curl -b /tmp/company-cookies \
+  -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -d '{"slug":"about","title":"About","blocks":[{"type":"paragraph","text":"Hello"}]}' \
+  localhost:8080/api/v1/content/pages
+
+# опубликовать (ETag из ответа создания)
+curl -b /tmp/company-cookies -X POST \
+  -H "X-CSRF-Token: $CSRF" -H 'If-Match: "1"' \
+  localhost:8080/api/v1/content/pages/<entry-id>/publish
+
+# публичное чтение
+curl localhost:8080/api/v1/content/public/pages/about
+```
+
+Очистка истории и архива — `make content-cleanup`. Полный контракт —
+[core/docs/modules/content.md](core/docs/modules/content.md).
+
 ## Notifications
 
 Модуль `modules/notifications` смонтирован как `/api/v1/notifications`. Он
@@ -341,6 +389,7 @@ router.Use(httpx.Tracing(httpx.TracingConfig{
 | `make idempotency-cleanup` | удалить истёкшие ключи идемпотентности |
 | `make media-cleanup` | очистить blob'ы и удалённые ассеты Media |
 | `make forms-cleanup` | очистить спам и удалённые заявки Forms |
+| `make content-cleanup` | обрезать старые ревизии и архивные записи Content |
 | `make notifications-cleanup` | очистить терминальные доставки Notifications |
 | `make auth-cleanup` | удалить старые reset-токены и истёкшие сессии Auth |
 
@@ -384,6 +433,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 - [Модуль Access](core/docs/modules/access.md)
 - [Модуль Media](core/docs/modules/media.md)
 - [Модуль Forms](core/docs/modules/forms.md)
+- [Модуль Content](core/docs/modules/content.md)
 - [Модуль Notifications](core/docs/modules/notifications.md)
 - ADR: [репозиторий и Go](core/docs/decisions/0001-repository-and-go-version.md),
   [HTTP](core/docs/decisions/0002-http-stack.md),
@@ -398,6 +448,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [Media](core/docs/decisions/0021-media.md),
   [Forms](core/docs/decisions/0022-forms.md),
   [Notifications](core/docs/decisions/0023-notifications.md),
+  [Content](core/docs/decisions/0026-content.md),
   [Password reset](core/docs/decisions/0024-password-reset.md),
   [Out-of-order migrations](core/docs/decisions/0025-out-of-order-migrations.md),
   [OpenAPI](core/docs/decisions/0015-openapi-contract.md),

@@ -213,6 +213,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 
 - [Архитектура](docs/architecture/overview.md)
 - [Правила модулей](docs/module-guidelines.md)
+- [Инженерные стандарты](docs/engineering-standards.md)
 - [Коды ошибок](docs/error-codes.md)
 - [Модуль Auth](docs/modules/auth.md)
 - ADR: [репозиторий и Go](docs/decisions/0001-repository-and-go-version.md),

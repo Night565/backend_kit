@@ -5,9 +5,9 @@ info:
   description: |
     Demo API of the Studio Backend Kit. The example shows the shared response
     envelope, the error contract, health endpoints, Prometheus metrics and the
-    Auth module (cookies, CSRF, sessions), Access permissions and Media image
-    uploads. Idempotency is demonstrated by the demo but is not part of the Auth
-    API.
+    Auth module (cookies, CSRF, sessions), Access permissions, Media image
+    uploads and Forms submissions. Idempotency is demonstrated by the demo but is
+    not part of the Auth API.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -22,6 +22,8 @@ tags:
     description: Authorization and permission set management
   - name: media
     description: Image upload, metadata and delivery
+  - name: forms
+    description: Dynamic website forms and submitted entries
 paths:
   /api/v1/ping:
     get:
@@ -661,6 +663,401 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/v1/forms:
+    get:
+      tags: [forms]
+      operationId: formsList
+      summary: List forms
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: A page of forms
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [forms]
+      operationId: formsCreate
+      summary: Create a form
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormRequest"
+      responses:
+        "201":
+          description: Form created
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/forms/{formID}:
+    get:
+      tags: [forms]
+      operationId: formsGet
+      summary: Read a form
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Form definition
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [forms]
+      operationId: formsUpdate
+      summary: Replace a form definition
+      description: Requires If-Match with the ETag returned by GET.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormRequest"
+      responses:
+        "200":
+          description: Updated form
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [forms]
+      operationId: formsArchive
+      summary: Archive a form
+      description: The form becomes unavailable for public reads and submissions.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Form archived
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/forms/{formID}/submissions:
+    get:
+      tags: [forms]
+      operationId: formsListSubmissions
+      summary: List form submissions
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [new, read, processed, spam]
+        - name: from
+          in: query
+          description: Inclusive lower bound, RFC 3339 or YYYY-MM-DD
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: Exclusive upper bound, RFC 3339 or YYYY-MM-DD
+          schema:
+            type: string
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: A page of submissions
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormSubmissionListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/forms/{formID}/submissions/{submissionID}:
+    get:
+      tags: [forms]
+      operationId: formsGetSubmission
+      summary: Read a submission
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+        - $ref: "#/components/parameters/SubmissionID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Submission details with the form schema snapshot
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormSubmissionResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    patch:
+      tags: [forms]
+      operationId: formsUpdateSubmissionStatus
+      summary: Change a submission status
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+        - $ref: "#/components/parameters/SubmissionID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormSubmissionStatusRequest"
+      responses:
+        "200":
+          description: Updated submission
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormSubmissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [forms]
+      operationId: formsDeleteSubmission
+      summary: Delete a submission
+      description: Soft-deletes the submission; the cleanup command purges it later.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+        - $ref: "#/components/parameters/SubmissionID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Submission deleted
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/forms/public/{slug}:
+    get:
+      tags: [forms]
+      operationId: formsPublicGet
+      summary: Read an active public form
+      parameters:
+        - $ref: "#/components/parameters/FormSlug"
+      responses:
+        "200":
+          description: Public form definition
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicFormResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/forms/public/{slug}/submissions:
+    post:
+      tags: [forms]
+      operationId: formsPublicSubmit
+      summary: Submit an entry
+      description: |
+        Validates the payload against the active form schema. The honeypot field
+        is accepted silently and stored as spam. Rate limiting applies per client IP.
+      parameters:
+        - $ref: "#/components/parameters/FormSlug"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormSubmitRequest"
+      responses:
+        "201":
+          description: Submission accepted
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormSubmitResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /health/live:
     get:
       tags: [system]
@@ -779,6 +1176,28 @@ components:
       schema:
         type: string
         format: uuid
+    FormID:
+      name: formID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SubmissionID:
+      name: submissionID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FormSlug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$'
+        example: contact
     VariantName:
       name: variant
       in: path
@@ -1105,6 +1524,280 @@ components:
         visibility:
           type: string
           enum: [public, private]
+    FormFieldOption:
+      type: object
+      required: [value, label]
+      properties:
+        value:
+          type: string
+          maxLength: 200
+        label:
+          type: string
+          maxLength: 200
+    FormField:
+      type: object
+      required: [key, type, label, required]
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+        type:
+          type: string
+          enum: [text, email, tel, url, textarea, select, radio, checkbox, checkbox_group, number, date]
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        placeholder:
+          type: string
+          maxLength: 500
+        help:
+          type: string
+          maxLength: 500
+        required:
+          type: boolean
+        options:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/FormFieldOption"
+        min_length:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        max_length:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        min:
+          type: number
+        max:
+          type: number
+    FormSettings:
+      type: object
+      properties:
+        success_message:
+          type: string
+          maxLength: 500
+        redirect_url:
+          type: string
+          maxLength: 2048
+          example: /thanks
+        submit_label:
+          type: string
+          maxLength: 100
+        honeypot_field:
+          type: string
+          pattern: '^[a-z_][a-z0-9_]{0,63}$'
+          example: _hp
+    FormRequest:
+      type: object
+      required: [slug, title, status]
+      properties:
+        slug:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$'
+          example: contact
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        status:
+          type: string
+          enum: [draft, active, archived]
+        fields:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/FormField"
+        settings:
+          $ref: "#/components/schemas/FormSettings"
+    Form:
+      type: object
+      required: [id, slug, title, description, status, fields, settings, version, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$'
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        status:
+          type: string
+          enum: [draft, active, archived]
+        fields:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/FormField"
+        settings:
+          $ref: "#/components/schemas/FormSettings"
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PublicForm:
+      type: object
+      required: [slug, title, description, fields, settings, version]
+      properties:
+        slug:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$'
+        title:
+          type: string
+        description:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormField"
+        settings:
+          $ref: "#/components/schemas/FormSettings"
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+    FormResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/Form"
+    PublicFormResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/PublicForm"
+    FormList:
+      type: object
+      required: [forms]
+      properties:
+        forms:
+          type: array
+          items:
+            $ref: "#/components/schemas/Form"
+    FormListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/FormList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    FormSubmitRequest:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: true
+    FormSubmitResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [id, created_at]
+          properties:
+            id:
+              type: string
+              format: uuid
+            created_at:
+              type: string
+              format: date-time
+    FormSubmissionSummary:
+      type: object
+      required: [id, form_id, form_slug, form_title, form_version, status, version, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        form_id:
+          type: string
+          format: uuid
+        form_slug:
+          type: string
+        form_title:
+          type: string
+        form_version:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          type: string
+          enum: [new, read, processed, spam]
+        source_url:
+          type: string
+        user_agent:
+          type: string
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    FormSubmission:
+      allOf:
+        - $ref: "#/components/schemas/FormSubmissionSummary"
+        - type: object
+          required: [schema, data]
+          properties:
+            schema:
+              type: array
+              items:
+                $ref: "#/components/schemas/FormField"
+            data:
+              type: object
+              additionalProperties: true
+    FormSubmissionResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/FormSubmission"
+    FormSubmissionList:
+      type: object
+      required: [submissions]
+      properties:
+        submissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormSubmissionSummary"
+    FormSubmissionListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/FormSubmissionList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    FormSubmissionStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [new, read, processed, spam]
     DemoItem:
       type: object
       required: [id, name, created_at]

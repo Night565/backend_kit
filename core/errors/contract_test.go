@@ -49,9 +49,9 @@ func TestCodesReturnsCopy(t *testing.T) {
 }
 
 func TestDocumentedCodesMatchRegistry(t *testing.T) {
-	document, err := os.ReadFile("../../docs/error-codes.md")
+	document, err := os.ReadFile("../../core/docs/error-codes.md")
 	if err != nil {
-		t.Fatalf("read docs/error-codes.md: %v", err)
+		t.Fatalf("read core/docs/error-codes.md: %v", err)
 	}
 
 	documented := make(map[Code]int)

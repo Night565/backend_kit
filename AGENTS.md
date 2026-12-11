@@ -11,12 +11,12 @@
 - Один Go-модуль, один репозиторий. Модули — пакетные наборы внутри него.
 - Архитектура: модульный монолит + Clean Architecture + прагматичный CQRS.
 - Go 1.26+ (toolchain 1.26.12), PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
-- Текущее состояние: готовы Core, модули Auth, Access и Media, демо
-  `examples/company-site`. Следующий этап — Notifications и Forms. Публичный API
-  модулей ещё не стабилизирован (`v0.x`).
+- Текущее состояние: готовы Core, модули Auth, Access, Media и Forms, демо
+  `examples/company-site`. Следующий этап — Notifications и Content. Публичный
+  API модулей ещё не стабилизирован (`v0.x`).
 
-Подробности: `README.md`, `docs/architecture/overview.md`,
-`docs/module-guidelines.md`, ADR в `docs/decisions/`.
+Подробности: `README.md`, `core/docs/architecture/overview.md`,
+`core/docs/module-guidelines.md`, ADR в `core/docs/decisions/`.
 
 ## Планка качества
 
@@ -25,7 +25,7 @@
 Корректность, безопасность, обработка ошибок, тесты, наблюдаемость и
 совместимость входят в каждый коммит.
 
-Полные правила: `docs/engineering-standards.md`. Они обязательны для людей и
+Полные правила: `core/docs/engineering-standards.md`. Они обязательны для людей и
 AI-агентов наравне с этим файлом.
 
 ## Команды
@@ -43,6 +43,7 @@ make run                    # демо-приложение на :8080
 make up / make down         # PostgreSQL через docker compose
 make migrate-up/down/status/version
 make media-cleanup          # очистка blob'ов и удалённых ассетов Media
+make forms-cleanup          # очистка спама и удалённых заявок Forms
 ```
 
 Integration-тесты пропускаются, если не задан `TEST_DATABASE_URL`. Для локального
@@ -69,8 +70,8 @@ core/                # технические примитивы, без биз�
   httpx/             # server, middleware, JSON-контракт, health
   events/            # синхронный in-process bus
   migrations/        # goose runner
+  docs/              # архитектура, ADR, правила модулей
 examples/company-site/  # демо: composition root, роутер, миграция, CLI
-docs/                # архитектура, ADR, правила модулей
 ```
 
 Зависимости направлены только внутрь: Delivery/Infrastructure → Application →
@@ -95,7 +96,7 @@ Domain. Compose root — в клиентском приложении, не в C
 ## Стиль кода
 
 - Код в проекте намеренно **без комментариев** (Go, SQL, YAML, Makefile).
-  Пояснения и решения живут в `docs/` и ADR. Не добавляй комментарии без явной
+  Пояснения и решения живут в `core/docs/` и ADR. Не добавляй комментарии без явной
   просьбы.
 - Исключения, которые нельзя удалять: `//go:embed`, `//go:build`, `-- +goose Up`,
   `-- +goose Down`.
@@ -190,8 +191,8 @@ RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
   статуса или кода ошибки обновляй спеку: контрактный тест сверяет chi-маршруты
   со спекой и валидирует её через kin-openapi.
 - Новые модули документируют свои endpoints отдельным OpenAPI-фрагментом или
-  разделом в `docs/modules/`; не дублируй коды ошибок, используй enum из core.
-- Коды ошибок — `docs/error-codes.md`; канонический список — `errors.Codes()`.
+  разделом в `core/docs/modules/`; не дублируй коды ошибок, используй enum из core.
+- Коды ошибок — `core/docs/error-codes.md`; канонический список — `errors.Codes()`.
   При добавлении кода обнови таблицу, OpenAPI enum и тесты: расхождение ломает
   `make check`.
 - Конкурентные изменения защищаются `ETag` + `If-Match`: GET выставляет ETag,

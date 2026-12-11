@@ -6,7 +6,7 @@ GOVULNCHECK_VERSION ?= v1.4.0
 DATABASE_URL ?= postgres://studio:studio@localhost:5432/backend_kit?sslmode=disable
 export DATABASE_URL
 
-.PHONY: up down build run test test-integration race fmt fmt-check vet lint vuln tools check migrate-up migrate-down migrate-status migrate-version idempotency-cleanup media-cleanup forms-cleanup notifications-cleanup auth-cleanup
+.PHONY: up down build run test test-integration race fmt fmt-check vet lint vuln tools check migrate-up migrate-down migrate-status migrate-version idempotency-cleanup media-cleanup forms-cleanup content-cleanup notifications-cleanup auth-cleanup
 
 up:
 	docker compose up -d
@@ -71,6 +71,9 @@ media-cleanup:
 
 forms-cleanup:
 	$(GO) run ./examples/company-site/cmd/forms-cleanup
+
+content-cleanup:
+	$(GO) run ./examples/company-site/cmd/content-cleanup
 
 notifications-cleanup:
 	$(GO) run ./examples/company-site/cmd/notifications-cleanup

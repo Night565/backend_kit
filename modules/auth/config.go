@@ -12,17 +12,25 @@ import (
 )
 
 type Config struct {
-	DB           *pgxpool.Pool
-	Logger       *slog.Logger
-	Clock        clock.Clock
-	Registration RegistrationMode
-	SessionTTL   time.Duration
-	IdleTTL      time.Duration
-	BcryptCost   int
-	Cookie       CookieConfig
-	CSRF         CSRFConfig
-	RateLimit    RateLimitConfig
-	MaxBodyBytes int64
+	DB            *pgxpool.Pool
+	Logger        *slog.Logger
+	Clock         clock.Clock
+	Registration  RegistrationMode
+	SessionTTL    time.Duration
+	IdleTTL       time.Duration
+	BcryptCost    int
+	Cookie        CookieConfig
+	CSRF          CSRFConfig
+	RateLimit     RateLimitConfig
+	MaxBodyBytes  int64
+	PasswordReset PasswordResetConfig
+}
+
+type PasswordResetConfig struct {
+	Enabled   bool
+	TTL       time.Duration
+	Retention time.Duration
+	Notifier  PasswordResetNotifier
 }
 
 type RegistrationMode string
@@ -59,4 +67,23 @@ type RateLimitConfig struct {
 	Register       RateLimitRule
 	Login          RateLimitRule
 	PasswordChange RateLimitRule
+	PasswordForgot RateLimitRule
+	PasswordReset  RateLimitRule
+}
+
+type CleanupConfig struct {
+	DB        *pgxpool.Pool
+	Logger    *slog.Logger
+	Clock     clock.Clock
+	Retention time.Duration
+}
+
+type CleanupOptions struct {
+	Batch     int
+	Retention time.Duration
+}
+
+type CleanupResult struct {
+	PasswordResets int
+	Sessions       int
 }

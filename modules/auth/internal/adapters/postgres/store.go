@@ -34,6 +34,10 @@ func (s *Store) Sessions() ports.SessionRepository {
 	return &sessionRepository{db: s.db}
 }
 
+func (s *Store) PasswordResets() ports.PasswordResetRepository {
+	return &passwordResetRepository{db: s.db}
+}
+
 func (s *Store) InTx(ctx context.Context, fn func(context.Context, ports.Store) error) error {
 	if s.tx == nil {
 		return fmt.Errorf("postgres: nested transactions are not supported")

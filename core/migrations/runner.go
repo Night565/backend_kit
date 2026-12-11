@@ -89,6 +89,7 @@ func New(db *sql.DB, fsys fs.FS, cfg Config, log *slog.Logger) (*Runner, error) 
 		goose.WithLogger(gooseLogger{log: log}),
 		goose.WithVerbose(cfg.Verbose),
 		goose.WithSessionLocker(locker),
+		goose.WithAllowOutofOrder(true),
 	}
 	if cfg.TableName != "" {
 		opts = append(opts, goose.WithTableName(cfg.TableName))

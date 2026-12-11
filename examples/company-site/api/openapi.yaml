@@ -5,8 +5,8 @@ info:
   description: |
     Demo API of the Studio Backend Kit. The example shows the shared response
     envelope, the error contract, health endpoints, Prometheus metrics and the
-    Auth module (cookies, CSRF, sessions), Access permissions, Media image
-    uploads, Forms submissions and Notifications email delivery. Idempotency is
+    Auth module (cookies, CSRF, sessions, password reset), Access permissions,
+    Media image uploads, Forms submissions and Notifications email delivery. Idempotency is
     demonstrated by the demo but is not part of the Auth API.
 servers:
   - url: http://localhost:8080
@@ -262,6 +262,82 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/password/forgot:
+    post:
+      tags: [auth]
+      operationId: authForgotPassword
+      summary: Request a password reset email
+      description: |
+        Available only when password reset is enabled. The response is the same
+        for existing and unknown accounts.
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordForgotRequest"
+      responses:
+        "202":
+          description: Request accepted
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordForgotResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/password/reset:
+    post:
+      tags: [auth]
+      operationId: authResetPassword
+      summary: Reset a password with a single-use token
+      description: |
+        Available only when password reset is enabled. On success all sessions of
+        the user are revoked.
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+      responses:
+        "204":
+          description: Password reset
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
         "413":
@@ -1809,6 +1885,40 @@ components:
           type: string
           format: password
           example: correct horse battery staple
+        new_password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          example: even better battery staple
+    PasswordForgotRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: user@example.com
+    PasswordForgotResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [message]
+          properties:
+            message:
+              type: string
+              example: If the account exists, a password reset email has been sent
+    PasswordResetRequest:
+      type: object
+      required: [token, new_password]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 512
         new_password:
           type: string
           format: password

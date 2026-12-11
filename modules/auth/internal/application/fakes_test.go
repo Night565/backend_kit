@@ -18,16 +18,18 @@ import (
 )
 
 type fakeStore struct {
-	users     *fakeUserRepo
-	sessions  *fakeSessionRepo
-	inTxCalls int
-	inTxErr   error
+	users          *fakeUserRepo
+	sessions       *fakeSessionRepo
+	passwordResets *fakePasswordResetRepo
+	inTxCalls      int
+	inTxErr        error
 }
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
-		users:    newFakeUserRepo(),
-		sessions: newFakeSessionRepo(),
+		users:          newFakeUserRepo(),
+		sessions:       newFakeSessionRepo(),
+		passwordResets: newFakePasswordResetRepo(),
 	}
 }
 
@@ -37,6 +39,10 @@ func (s *fakeStore) Users() ports.UserRepository {
 
 func (s *fakeStore) Sessions() ports.SessionRepository {
 	return s.sessions
+}
+
+func (s *fakeStore) PasswordResets() ports.PasswordResetRepository {
+	return s.passwordResets
 }
 
 func (s *fakeStore) InTx(ctx context.Context, fn func(context.Context, ports.Store) error) error {
@@ -53,10 +59,15 @@ func (s *fakeStore) InTx(ctx context.Context, fn func(context.Context, ports.Sto
 	for id, session := range s.sessions.byID {
 		sessions[id] = session
 	}
+	resets := make(map[uuid.UUID]domain.PasswordReset, len(s.passwordResets.byID))
+	for id, reset := range s.passwordResets.byID {
+		resets[id] = reset
+	}
 
 	if err := fn(ctx, s); err != nil {
 		s.users.byID = users
 		s.sessions.byID = sessions
+		s.passwordResets.byID = resets
 		return err
 	}
 	return nil
@@ -146,6 +157,7 @@ type fakeSessionRepo struct {
 	deleteByUserErr  error
 	deleteOthersErr  error
 	deleteOwnedErr   error
+	purgeErr         error
 	touchCalls       int
 }
 
@@ -256,6 +268,99 @@ func (r *fakeSessionRepo) DeleteOwned(_ context.Context, id, userID uuid.UUID) (
 	return true, nil
 }
 
+func (r *fakeSessionRepo) PurgeExpired(_ context.Context, before time.Time, limit int) (int, error) {
+	if r.purgeErr != nil {
+		return 0, r.purgeErr
+	}
+	deleted := 0
+	for id, session := range r.byID {
+		if deleted >= limit {
+			break
+		}
+		if session.ExpiresAt.Before(before) {
+			delete(r.byID, id)
+			deleted++
+		}
+	}
+	return deleted, nil
+}
+
+type fakePasswordResetRepo struct {
+	byID          map[uuid.UUID]domain.PasswordReset
+	createErr     error
+	getErr        error
+	markErr       error
+	invalidateErr error
+	purgeErr      error
+}
+
+func newFakePasswordResetRepo() *fakePasswordResetRepo {
+	return &fakePasswordResetRepo{byID: make(map[uuid.UUID]domain.PasswordReset)}
+}
+
+func (r *fakePasswordResetRepo) Create(_ context.Context, reset domain.PasswordReset) error {
+	if r.createErr != nil {
+		return r.createErr
+	}
+	r.byID[reset.ID] = reset
+	return nil
+}
+
+func (r *fakePasswordResetRepo) GetForUpdate(_ context.Context, hash []byte) (domain.PasswordReset, error) {
+	if r.getErr != nil {
+		return domain.PasswordReset{}, r.getErr
+	}
+	for _, reset := range r.byID {
+		if bytes.Equal(reset.TokenHash, hash) {
+			return reset, nil
+		}
+	}
+	return domain.PasswordReset{}, ports.ErrNotFound
+}
+
+func (r *fakePasswordResetRepo) MarkUsed(_ context.Context, id uuid.UUID, at time.Time) (bool, error) {
+	if r.markErr != nil {
+		return false, r.markErr
+	}
+	reset, ok := r.byID[id]
+	if !ok || reset.UsedAt != nil {
+		return false, nil
+	}
+	reset.UsedAt = &at
+	r.byID[id] = reset
+	return true, nil
+}
+
+func (r *fakePasswordResetRepo) InvalidateByUser(_ context.Context, userID uuid.UUID, at time.Time) error {
+	if r.invalidateErr != nil {
+		return r.invalidateErr
+	}
+	for id, reset := range r.byID {
+		if reset.UserID == userID && reset.UsedAt == nil {
+			reset.UsedAt = &at
+			r.byID[id] = reset
+		}
+	}
+	return nil
+}
+
+func (r *fakePasswordResetRepo) Purge(_ context.Context, before time.Time, limit int) (int, error) {
+	if r.purgeErr != nil {
+		return 0, r.purgeErr
+	}
+	deleted := 0
+	for id, reset := range r.byID {
+		if deleted >= limit {
+			break
+		}
+		if reset.ExpiresAt.Before(before) || (reset.UsedAt != nil && reset.UsedAt.Before(before)) {
+			delete(r.byID, id)
+			deleted++
+		}
+	}
+	return deleted, nil
+}
+
 type fakeHasher struct {
 	hashErr      error
 	compareErr   error
@@ -315,6 +420,19 @@ func (t *fakeTokens) Hash(raw string) []byte {
 	return []byte(raw)
 }
 
+type fakeNotifier struct {
+	events []ports.PasswordResetEvent
+	err    error
+}
+
+func (n *fakeNotifier) PasswordResetRequested(_ context.Context, event ports.PasswordResetEvent) error {
+	if n.err != nil {
+		return n.err
+	}
+	n.events = append(n.events, event)
+	return nil
+}
+
 type fakeAuditor struct {
 	events []ports.AuditEvent
 }
@@ -349,7 +467,7 @@ type testService struct {
 	now     time.Time
 }
 
-func newTestService(t *testing.T, registrationOpen bool) *testService {
+func newTestService(t *testing.T, registrationOpen bool, opts ...func(*Config)) *testService {
 	t.Helper()
 
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
@@ -359,14 +477,19 @@ func newTestService(t *testing.T, registrationOpen bool) *testService {
 	auditor := &fakeAuditor{}
 	fakeClock := clock.NewFake(now)
 
-	service, err := New(Config{
+	cfg := Config{
 		Store:            store,
 		Hasher:           hasher,
 		Tokens:           tokens,
 		Clock:            fakeClock,
 		Auditor:          auditor,
 		RegistrationOpen: registrationOpen,
-	})
+	}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+
+	service, err := New(cfg)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}

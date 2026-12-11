@@ -28,14 +28,16 @@ var (
 )
 
 type fakeService struct {
-	registerFn       func(context.Context, application.RegisterInput) (application.AuthResult, error)
-	loginFn          func(context.Context, application.LoginInput) (application.AuthResult, error)
-	authenticateFn   func(context.Context, string) (application.AuthResult, error)
-	logoutFn         func(context.Context, string) error
-	logoutAllFn      func(context.Context, uuid.UUID) error
-	changePasswordFn func(context.Context, application.ChangePasswordInput) error
-	listSessionsFn   func(context.Context, uuid.UUID, uuid.UUID) ([]application.SessionInfo, error)
-	revokeSessionFn  func(context.Context, uuid.UUID, uuid.UUID) error
+	registerFn             func(context.Context, application.RegisterInput) (application.AuthResult, error)
+	loginFn                func(context.Context, application.LoginInput) (application.AuthResult, error)
+	authenticateFn         func(context.Context, string) (application.AuthResult, error)
+	logoutFn               func(context.Context, string) error
+	logoutAllFn            func(context.Context, uuid.UUID) error
+	changePasswordFn       func(context.Context, application.ChangePasswordInput) error
+	requestPasswordResetFn func(context.Context, application.RequestPasswordResetInput) error
+	resetPasswordFn        func(context.Context, application.ResetPasswordInput) error
+	listSessionsFn         func(context.Context, uuid.UUID, uuid.UUID) ([]application.SessionInfo, error)
+	revokeSessionFn        func(context.Context, uuid.UUID, uuid.UUID) error
 }
 
 func (f *fakeService) Register(ctx context.Context, in application.RegisterInput) (application.AuthResult, error) {
@@ -78,6 +80,20 @@ func (f *fakeService) ChangePassword(ctx context.Context, in application.ChangeP
 		return stderrors.New("unexpected ChangePassword call")
 	}
 	return f.changePasswordFn(ctx, in)
+}
+
+func (f *fakeService) RequestPasswordReset(ctx context.Context, in application.RequestPasswordResetInput) error {
+	if f.requestPasswordResetFn == nil {
+		return stderrors.New("unexpected RequestPasswordReset call")
+	}
+	return f.requestPasswordResetFn(ctx, in)
+}
+
+func (f *fakeService) ResetPassword(ctx context.Context, in application.ResetPasswordInput) error {
+	if f.resetPasswordFn == nil {
+		return stderrors.New("unexpected ResetPassword call")
+	}
+	return f.resetPasswordFn(ctx, in)
 }
 
 func (f *fakeService) ListSessions(ctx context.Context, userID, currentSessionID uuid.UUID) ([]application.SessionInfo, error) {
@@ -363,6 +379,105 @@ func TestChangePasswordValidation(t *testing.T) {
 	body := decodeBody[errorEnvelope](t, recorder)
 	if !hasDetail(body.Error.Details, "new_password", "min") {
 		t.Fatalf("details = %+v", body.Error.Details)
+	}
+}
+
+func TestPasswordResetRoutesDisabled(t *testing.T) {
+	handler := newTestHandler(t, &fakeService{}, nil)
+
+	recorder := serve(handler, jsonRequest(http.MethodPost, "/password/forgot", `{"email":"user@example.com"}`))
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("forgot status = %d, want 404", recorder.Code)
+	}
+	recorder = serve(handler, jsonRequest(http.MethodPost, "/password/reset", `{"token":"token","new_password":"password123"}`))
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("reset status = %d, want 404", recorder.Code)
+	}
+}
+
+func TestForgotPassword(t *testing.T) {
+	var input application.RequestPasswordResetInput
+	service := &fakeService{
+		requestPasswordResetFn: func(_ context.Context, in application.RequestPasswordResetInput) error {
+			input = in
+			return nil
+		},
+	}
+	handler := newTestHandler(t, service, func(cfg *Config) {
+		cfg.PasswordResetEnabled = true
+	})
+
+	request := jsonRequest(http.MethodPost, "/password/forgot", `{"email":" User@Example.COM "}`)
+	request.Header.Set("User-Agent", "test-agent")
+	recorder := serve(handler, request)
+	if recorder.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	if input.Email != "User@Example.COM" {
+		t.Fatalf("email = %q", input.Email)
+	}
+	if input.UserAgent != "test-agent" || input.IP != "192.0.2.1" {
+		t.Fatalf("meta = %q/%q", input.UserAgent, input.IP)
+	}
+	body := decodeBody[struct {
+		Data messageData `json:"data"`
+	}](t, recorder)
+	if body.Data.Message == "" {
+		t.Fatal("message is empty")
+	}
+}
+
+func TestForgotPasswordValidation(t *testing.T) {
+	handler := newTestHandler(t, &fakeService{}, func(cfg *Config) {
+		cfg.PasswordResetEnabled = true
+	})
+	recorder := serve(handler, jsonRequest(http.MethodPost, "/password/forgot", `{"email":"bad"}`))
+	if recorder.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+}
+
+func TestResetPassword(t *testing.T) {
+	var input application.ResetPasswordInput
+	service := &fakeService{
+		resetPasswordFn: func(_ context.Context, in application.ResetPasswordInput) error {
+			input = in
+			return nil
+		},
+	}
+	handler := newTestHandler(t, service, func(cfg *Config) {
+		cfg.PasswordResetEnabled = true
+	})
+
+	recorder := serve(handler, jsonRequest(http.MethodPost, "/password/reset", `{"token":" reset-token ","new_password":"newpassword123"}`))
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	if input.Token != "reset-token" || input.NewPassword != "newpassword123" {
+		t.Fatalf("input = %+v", input)
+	}
+	if cookie := responseCookie(t, recorder, "auth_session"); cookie == nil || cookie.MaxAge != -1 {
+		t.Fatalf("cookie = %+v, want cleared session cookie", cookie)
+	}
+}
+
+func TestResetPasswordInvalidToken(t *testing.T) {
+	service := &fakeService{
+		resetPasswordFn: func(context.Context, application.ResetPasswordInput) error {
+			return apperrors.InvalidRequest("Invalid or expired password reset token")
+		},
+	}
+	handler := newTestHandler(t, service, func(cfg *Config) {
+		cfg.PasswordResetEnabled = true
+	})
+
+	recorder := serve(handler, jsonRequest(http.MethodPost, "/password/reset", `{"token":"token","new_password":"newpassword123"}`))
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	body := decodeBody[errorEnvelope](t, recorder)
+	if body.Error.Code != "invalid_request" {
+		t.Fatalf("code = %q", body.Error.Code)
 	}
 }
 

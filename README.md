@@ -96,6 +96,7 @@ export DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode
 - `GET /csrf` — получить CSRF-cookie;
 - `POST /register`, `POST /login`, `POST /logout`;
 - `GET /me`, `POST /logout-all`, `POST /password/change`;
+- `POST /password/forgot`, `POST /password/reset` — при включённом password reset;
 - `GET /sessions`, `DELETE /sessions/{id}`.
 
 Сессия — непрозрачный токен в cookie `auth_session` (`HttpOnly`,
@@ -110,7 +111,27 @@ printf 'password123' | go run ./examples/company-site/cmd/users create \
 ```
 
 Пароль читается со stdin, а не из аргументов, чтобы не попадать в историю shell и
-`ps`. Полный контракт — [core/docs/modules/auth.md](core/docs/modules/auth.md).
+`ps`.
+
+Сброс пароля выключен по умолчанию. Для включения нужен модуль Notifications и
+шаблон `auth.password_reset`:
+
+```yaml
+auth:
+  password_reset:
+    enabled: true
+    ttl: 1h
+    retention: 24h
+    template_key: auth.password_reset
+    reset_url: "http://localhost:3000/reset-password"
+```
+
+Auth не импортирует Notifications: демо передаёт адаптер через
+`auth.PasswordResetNotifier`, который ставит письмо в очередь. Сырой токен
+хранится только в письме, в БД — SHA-256; после сброса отзываются все сессии.
+Очистка — `make auth-cleanup`.
+
+Полный контракт — [core/docs/modules/auth.md](core/docs/modules/auth.md).
 
 ## Access
 
@@ -277,8 +298,9 @@ export APP_RATE_LIMIT_BURST=100
 
 Для login/password reset используй `FailOpen: false` (fail-closed), для общего
 API — `true`, чтобы падение Redis не роняло сайт. Auth-модуль держит отдельный
-limiter для `register`, `login` и `password/change` с `FailOpen: false`; для
-нескольких инстансов передай общий limiter в `auth.RateLimit.Limiter`.
+limiter для `register`, `login`, `password/change`, `password/forgot` и
+`password/reset` с `FailOpen: false`; для нескольких инстансов передай общий
+limiter в `auth.RateLimit.Limiter`.
 
 ## Tracing
 
@@ -320,6 +342,7 @@ router.Use(httpx.Tracing(httpx.TracingConfig{
 | `make media-cleanup` | очистить blob'ы и удалённые ассеты Media |
 | `make forms-cleanup` | очистить спам и удалённые заявки Forms |
 | `make notifications-cleanup` | очистить терминальные доставки Notifications |
+| `make auth-cleanup` | удалить старые reset-токены и истёкшие сессии Auth |
 
 ## CI
 
@@ -375,6 +398,8 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [Media](core/docs/decisions/0021-media.md),
   [Forms](core/docs/decisions/0022-forms.md),
   [Notifications](core/docs/decisions/0023-notifications.md),
+  [Password reset](core/docs/decisions/0024-password-reset.md),
+  [Out-of-order migrations](core/docs/decisions/0025-out-of-order-migrations.md),
   [OpenAPI](core/docs/decisions/0015-openapi-contract.md),
   [ETag](core/docs/decisions/0016-etag-if-match.md),
   [реестр ошибок](core/docs/decisions/0017-error-code-registry.md),

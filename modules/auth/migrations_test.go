@@ -18,7 +18,7 @@ func TestMigrationsContainsAuthFiles(t *testing.T) {
 			sqlFiles++
 		}
 	}
-	if sqlFiles != 2 {
-		t.Fatalf("sql migrations = %d, want 2", sqlFiles)
+	if sqlFiles != 3 {
+		t.Fatalf("sql migrations = %d, want 3", sqlFiles)
 	}
 }

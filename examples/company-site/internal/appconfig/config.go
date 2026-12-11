@@ -48,7 +48,16 @@ type Config struct {
 			Register       AuthRule `yaml:"register"`
 			Login          AuthRule `yaml:"login"`
 			PasswordChange AuthRule `yaml:"password_change"`
+			PasswordForgot AuthRule `yaml:"password_forgot"`
+			PasswordReset  AuthRule `yaml:"password_reset"`
 		} `yaml:"rate_limit"`
+		PasswordReset struct {
+			Enabled     bool          `yaml:"enabled" env:"APP_AUTH_PASSWORD_RESET_ENABLED"`
+			TTL         time.Duration `yaml:"ttl" env:"APP_AUTH_PASSWORD_RESET_TTL" validate:"omitempty,gt=0"`
+			Retention   time.Duration `yaml:"retention" env:"APP_AUTH_PASSWORD_RESET_RETENTION" validate:"omitempty,gte=0"`
+			TemplateKey string        `yaml:"template_key" env:"APP_AUTH_PASSWORD_RESET_TEMPLATE_KEY"`
+			ResetURL    string        `yaml:"reset_url" env:"APP_AUTH_PASSWORD_RESET_URL"`
+		} `yaml:"password_reset"`
 	} `yaml:"auth"`
 
 	CORS struct {

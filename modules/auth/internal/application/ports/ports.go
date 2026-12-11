@@ -33,11 +33,21 @@ type SessionRepository interface {
 	DeleteByUser(ctx context.Context, userID uuid.UUID) error
 	DeleteOthers(ctx context.Context, userID uuid.UUID, keepID uuid.UUID) error
 	DeleteOwned(ctx context.Context, id uuid.UUID, userID uuid.UUID) (bool, error)
+	PurgeExpired(ctx context.Context, before time.Time, limit int) (int, error)
+}
+
+type PasswordResetRepository interface {
+	Create(ctx context.Context, reset domain.PasswordReset) error
+	GetForUpdate(ctx context.Context, hash []byte) (domain.PasswordReset, error)
+	MarkUsed(ctx context.Context, id uuid.UUID, at time.Time) (bool, error)
+	InvalidateByUser(ctx context.Context, userID uuid.UUID, at time.Time) error
+	Purge(ctx context.Context, before time.Time, limit int) (int, error)
 }
 
 type Store interface {
 	Users() UserRepository
 	Sessions() SessionRepository
+	PasswordResets() PasswordResetRepository
 	InTx(ctx context.Context, fn func(ctx context.Context, store Store) error) error
 }
 

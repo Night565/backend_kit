@@ -12,7 +12,7 @@ import (
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewAuthModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock) (*auth.Module, error) {
+func NewAuthModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, notifier auth.PasswordResetNotifier) (*auth.Module, error) {
 	if clk == nil {
 		clk = clock.New()
 	}
@@ -37,8 +37,16 @@ func NewAuthModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, 
 			Register:       authRule(cfg.Auth.RateLimit.Register),
 			Login:          authRule(cfg.Auth.RateLimit.Login),
 			PasswordChange: authRule(cfg.Auth.RateLimit.PasswordChange),
+			PasswordForgot: authRule(cfg.Auth.RateLimit.PasswordForgot),
+			PasswordReset:  authRule(cfg.Auth.RateLimit.PasswordReset),
 		},
 		MaxBodyBytes: cfg.Auth.MaxBodyBytes,
+		PasswordReset: auth.PasswordResetConfig{
+			Enabled:   cfg.Auth.PasswordReset.Enabled,
+			TTL:       cfg.Auth.PasswordReset.TTL,
+			Retention: cfg.Auth.PasswordReset.Retention,
+			Notifier:  notifier,
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("auth module: %w", err)

@@ -38,6 +38,18 @@ auth:
     password_change:
       per_minute: 3
       burst: 3
+    password_forgot:
+      per_minute: 3
+      burst: 3
+    password_reset:
+      per_minute: 5
+      burst: 5
+  password_reset:
+    enabled: false
+    ttl: 1h
+    retention: 24h
+    template_key: auth.password_reset
+    reset_url: "http://localhost:3000/reset-password"
 
 cors:
   allowed_origins:

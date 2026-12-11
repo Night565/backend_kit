@@ -17,14 +17,17 @@ import (
 
 type Handler struct {
 	chi.Router
-	service      Service
-	validator    *validation.Validator
-	cookies      *cookies
-	csrf         func(http.Handler) http.Handler
-	registerRate func(http.Handler) http.Handler
-	loginRate    func(http.Handler) http.Handler
-	passwordRate func(http.Handler) http.Handler
-	maxBodyBytes int64
+	service              Service
+	validator            *validation.Validator
+	cookies              *cookies
+	csrf                 func(http.Handler) http.Handler
+	registerRate         func(http.Handler) http.Handler
+	loginRate            func(http.Handler) http.Handler
+	passwordRate         func(http.Handler) http.Handler
+	passwordForgotRate   func(http.Handler) http.Handler
+	passwordResetRate    func(http.Handler) http.Handler
+	passwordResetEnabled bool
+	maxBodyBytes         int64
 }
 
 func New(cfg Config) (*Handler, error) {
@@ -58,15 +61,30 @@ func New(cfg Config) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	passwordForgotRate := passThrough
+	passwordResetRate := passThrough
+	if cfg.PasswordResetEnabled {
+		passwordForgotRate, err = newRateLimit("password_forgot", cfg.RateLimit.PasswordForgot, cfg.RateLimit.Limiter, cfg.RateLimit.Disable)
+		if err != nil {
+			return nil, err
+		}
+		passwordResetRate, err = newRateLimit("password_reset", cfg.RateLimit.PasswordReset, cfg.RateLimit.Limiter, cfg.RateLimit.Disable)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	handler := &Handler{
-		service:      cfg.Service,
-		validator:    validation.New(),
-		cookies:      cookieStore,
-		registerRate: registerRate,
-		loginRate:    loginRate,
-		passwordRate: passwordRate,
-		maxBodyBytes: cfg.MaxBodyBytes,
+		service:              cfg.Service,
+		validator:            validation.New(),
+		cookies:              cookieStore,
+		registerRate:         registerRate,
+		loginRate:            loginRate,
+		passwordRate:         passwordRate,
+		passwordForgotRate:   passwordForgotRate,
+		passwordResetRate:    passwordResetRate,
+		passwordResetEnabled: cfg.PasswordResetEnabled,
+		maxBodyBytes:         cfg.MaxBodyBytes,
 	}
 
 	if !cfg.CSRF.Disable {
@@ -114,6 +132,10 @@ func (h *Handler) routes() chi.Router {
 	router.With(h.registerRate).Post("/register", h.register)
 	router.With(h.loginRate).Post("/login", h.login)
 	router.Post("/logout", h.logout)
+	if h.passwordResetEnabled {
+		router.With(h.passwordForgotRate).Post("/password/forgot", h.forgotPassword)
+		router.With(h.passwordResetRate).Post("/password/reset", h.resetPassword)
+	}
 
 	router.Group(func(router chi.Router) {
 		router.Use(h.RequireAuth)
@@ -232,6 +254,47 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	httpx.NoContent(w)
+}
+
+func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
+	var request forgotPasswordRequest
+	if !h.decode(w, r, &request) {
+		return
+	}
+
+	userAgent, ip := requestMeta(r)
+	if err := h.service.RequestPasswordReset(r.Context(), application.RequestPasswordResetInput{
+		Email:     request.Email,
+		IP:        ip,
+		UserAgent: userAgent,
+	}); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+
+	httpx.WriteJSON(w, http.StatusAccepted, messageData{
+		Message: "If the account exists, a password reset email has been sent",
+	})
+}
+
+func (h *Handler) resetPassword(w http.ResponseWriter, r *http.Request) {
+	var request resetPasswordRequest
+	if !h.decode(w, r, &request) {
+		return
+	}
+
+	userAgent, ip := requestMeta(r)
+	if err := h.service.ResetPassword(r.Context(), application.ResetPasswordInput{
+		Token:       request.Token,
+		NewPassword: request.NewPassword,
+		IP:          ip,
+		UserAgent:   userAgent,
+	}); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	h.cookies.clear(w)
 	httpx.NoContent(w)
 }
 

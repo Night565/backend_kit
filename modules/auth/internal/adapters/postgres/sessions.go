@@ -111,6 +111,22 @@ func (r *sessionRepository) DeleteOwned(ctx context.Context, id, userID uuid.UUI
 	return tag.RowsAffected() > 0, nil
 }
 
+func (r *sessionRepository) PurgeExpired(ctx context.Context, before time.Time, limit int) (int, error) {
+	tag, err := r.db.Exec(ctx, `
+		DELETE FROM auth_sessions
+		WHERE id IN (
+			SELECT id
+			FROM auth_sessions
+			WHERE expires_at < $1
+			ORDER BY expires_at, id
+			LIMIT $2
+		)`, before, limit)
+	if err != nil {
+		return 0, fmt.Errorf("postgres: purge expired sessions: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
 func scanSession(row rowScanner) (domain.Session, error) {
 	var (
 		session   domain.Session

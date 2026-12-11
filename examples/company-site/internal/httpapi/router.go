@@ -25,6 +25,7 @@ type Modules struct {
 	AuthHandler    http.Handler
 	AuthMiddleware func(http.Handler) http.Handler
 	AccessHandler  http.Handler
+	MediaHandler   http.Handler
 }
 
 func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics, limiter httpx.RateLimiter, modules Modules) (http.Handler, error) {
@@ -45,14 +46,18 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	router.Use(httpx.AccessLog(log))
 	router.Use(httpx.Recover(log))
 	router.Use(httpx.Timeout(15 * time.Second))
-	router.Use(httpx.MaxBodyBytes(httpx.DefaultMaxBodyBytes))
+	bodyLimit := cfg.App.MaxBodyBytes
+	if bodyLimit <= 0 {
+		bodyLimit = httpx.DefaultMaxBodyBytes
+	}
+	router.Use(httpx.MaxBodyBytes(bodyLimit))
 	router.Use(httpx.SecurityHeaders())
 
 	if len(cfg.CORS.AllowedOrigins) > 0 {
 		cors, err := httpx.CORS(httpx.CORSConfig{
 			AllowedOrigins:   cfg.CORS.AllowedOrigins,
-			AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Request-Id", "X-CSRF-Token"},
-			ExposedHeaders:   []string{"X-Request-Id"},
+			AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Request-Id", "X-CSRF-Token", "If-Match", "If-None-Match"},
+			ExposedHeaders:   []string{"X-Request-Id", "ETag", "Content-Disposition", "Content-Range", "Accept-Ranges"},
 			AllowCredentials: cfg.CORS.AllowCredentials,
 			MaxAge:           10 * time.Minute,
 		})
@@ -96,6 +101,9 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	}
 	if modules.AccessHandler != nil {
 		router.Mount("/api/v1/access", modules.AccessHandler)
+	}
+	if modules.MediaHandler != nil {
+		router.Mount("/api/v1/media", modules.MediaHandler)
 	}
 
 	router.Route("/api/v1", func(r chi.Router) {

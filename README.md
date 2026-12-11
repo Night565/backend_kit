@@ -3,9 +3,9 @@
 Внутренняя библиотека веб-студии: набор независимо подключаемых Go-модулей и
 общая инфраструктура для backend-части клиентских сайтов.
 
-Текущее состояние: реализованы **Core**, модули **Auth** и **Access**,
-демонстрационное приложение подтверждает архитектуру компиляцией, тестами и
-реальным запуском. Следующие модули — Media, Forms.
+Текущее состояние: реализованы **Core**, модули **Auth**, **Access** и
+**Media**, демонстрационное приложение подтверждает архитектуру компиляцией,
+тестами и реальным запуском. Следующие модули — Notifications и Forms.
 
 ## Требования
 
@@ -66,6 +66,7 @@ examples/
 modules/
   auth/         # регистрация, вход, сессии, CSRF, роли
   access/       # permissions, admin-набор прав роли user
+  media/        # изображения, варианты, выдача, очистка
 docs/
   architecture/ # обзор архитектуры
   decisions/    # ADR
@@ -132,6 +133,38 @@ router.With(accessModule.Require(content.PermissionArticleRead)).
 Изменение набора защищено compare-and-swap по версии: `GET` возвращает `ETag`,
 `PUT` требует `If-Match` и отвечает `412` при параллельной правке. Полный
 контракт — [docs/modules/access.md](docs/modules/access.md).
+
+## Media
+
+Модуль `modules/media` смонтирован как `/api/v1/media`:
+
+- `POST /assets` — загрузка JPEG/PNG/WebP (multipart, до 15 MiB);
+- `GET /assets` — свои ассеты; `scope=all` требует `media.asset.read`;
+- `GET /assets/{id}`, `PATCH /assets/{id}`, `DELETE /assets/{id}`;
+- `GET|HEAD /files/{id}/{variant}` — `original`, `thumb`, `large`.
+
+Изображения декодируются, поворачиваются по EXIF, очищаются от метаданных и
+перекодируются; варианты создаются автоматически. Публичные файлы кэшируются
+как immutable, приватные доступны только владельцу или по праву
+`media.asset.read`. Удаление — soft delete, физическая очистка — отдельной
+командой `make media-cleanup`.
+
+```bash
+# загрузка (после login и CSRF bootstrap)
+curl -b /tmp/company-cookies \
+  -H "X-CSRF-Token: $CSRF" \
+  -F 'file=@cover.jpg' \
+  -F 'visibility=public' \
+  -F 'alt=Обложка' \
+  localhost:8080/api/v1/media/assets
+
+# публичный файл
+curl -I localhost:8080/api/v1/media/files/<asset-id>/original
+```
+
+Тело запроса ограничено 17 MiB (`app.max_body_bytes`); reverse proxy должен
+пропускать не меньше этого значения. Полный контракт —
+[docs/modules/media.md](docs/modules/media.md).
 
 ## Метрики
 
@@ -200,6 +233,7 @@ router.Use(httpx.Tracing(httpx.TracingConfig{
 | `make check` | gofmt + go vet + тесты + golangci-lint |
 | `make migrate-up/down/status/version` | управление миграциями |
 | `make idempotency-cleanup` | удалить истёкшие ключи идемпотентности |
+| `make media-cleanup` | очистить blob'ы и удалённые ассеты Media |
 
 ## CI
 
@@ -239,6 +273,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 - [Коды ошибок](docs/error-codes.md)
 - [Модуль Auth](docs/modules/auth.md)
 - [Модуль Access](docs/modules/access.md)
+- [Модуль Media](docs/modules/media.md)
 - ADR: [репозиторий и Go](docs/decisions/0001-repository-and-go-version.md),
   [HTTP](docs/decisions/0002-http-stack.md),
   [БД и миграции](docs/decisions/0003-database-and-migrations.md),
@@ -249,6 +284,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [аутентификация](docs/decisions/0008-auth.md),
   [identity для модулей](docs/decisions/0019-auth-identity.md),
   [Access](docs/decisions/0020-access.md),
+  [Media](docs/decisions/0021-media.md),
   [OpenAPI](docs/decisions/0015-openapi-contract.md),
   [ETag](docs/decisions/0016-etag-if-match.md),
   [реестр ошибок](docs/decisions/0017-error-code-registry.md),

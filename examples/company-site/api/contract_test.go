@@ -14,6 +14,7 @@ import (
 	"github.com/Night565/backend_kit/core/logger"
 	"github.com/Night565/backend_kit/modules/access"
 	"github.com/Night565/backend_kit/modules/auth"
+	"github.com/Night565/backend_kit/modules/media"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 	"github.com/Night565/backend_kit/examples/company-site/internal/httpapi"
@@ -93,10 +94,23 @@ func testModules(t *testing.T) httpapi.Modules {
 		t.Fatalf("access.New: %v", err)
 	}
 
+	mediaModule, err := media.New(media.Config{
+		DB:         pool,
+		Logger:     logger.Nop(),
+		Access:     accessModule,
+		StorageDir: t.TempDir(),
+		CSRF:       media.CSRFConfig{Disable: true},
+		RateLimit:  media.RateLimitConfig{Disable: true},
+	})
+	if err != nil {
+		t.Fatalf("media.New: %v", err)
+	}
+
 	return httpapi.Modules{
 		AuthHandler:    authModule.Handler(),
 		AuthMiddleware: authModule.Middleware,
 		AccessHandler:  accessModule.Handler(),
+		MediaHandler:   mediaModule.Handler(),
 	}
 }
 

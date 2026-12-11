@@ -5,8 +5,9 @@ info:
   description: |
     Demo API of the Studio Backend Kit. The example shows the shared response
     envelope, the error contract, health endpoints, Prometheus metrics and the
-    Auth module (cookies, CSRF, sessions). Idempotency is demonstrated by the
-    demo but is not part of the Auth API.
+    Auth module (cookies, CSRF, sessions), Access permissions and Media image
+    uploads. Idempotency is demonstrated by the demo but is not part of the Auth
+    API.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -19,6 +20,8 @@ tags:
     description: Authentication and session management
   - name: access
     description: Authorization and permission set management
+  - name: media
+    description: Image upload, metadata and delivery
 paths:
   /api/v1/ping:
     get:
@@ -405,6 +408,259 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/v1/media/assets:
+    get:
+      tags: [media]
+      operationId: mediaListAssets
+      summary: List image assets
+      description: |
+        Returns the caller's assets by default. `scope=all` requires the
+        `media.asset.read` permission.
+      security:
+        - authSession: []
+      parameters:
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [mine, all]
+            default: mine
+        - name: visibility
+          in: query
+          schema:
+            type: string
+            enum: [public, private]
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: A page of assets
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaAssetListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [media]
+      operationId: mediaUploadAsset
+      summary: Upload an image
+      description: |
+        Accepts multipart/form-data with a single image file. JPEG, PNG and WebP
+        are supported; images are re-encoded, stripped of metadata and resized.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/MediaUploadRequest"
+      responses:
+        "201":
+          description: Asset created
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaAssetResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/media/assets/{assetID}:
+    get:
+      tags: [media]
+      operationId: mediaGetAsset
+      summary: Read asset metadata
+      description: Public assets are readable anonymously; private assets only by the owner or readers.
+      parameters:
+        - $ref: "#/components/parameters/AssetID"
+      responses:
+        "200":
+          description: Asset metadata
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaAssetResponse"
+        "304":
+          description: The client cache is still valid
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    patch:
+      tags: [media]
+      operationId: mediaUpdateAsset
+      summary: Update asset metadata
+      description: Replaces alt, title and visibility. The If-Match header is required.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/AssetID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MediaUpdateRequest"
+      responses:
+        "200":
+          description: Updated asset
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaAssetResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [media]
+      operationId: mediaDeleteAsset
+      summary: Delete an asset
+      description: Soft-deletes the asset; blobs are purged by the cleanup command.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/AssetID"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Asset deleted
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/media/files/{assetID}/{variant}:
+    get:
+      tags: [media]
+      operationId: mediaDownloadFile
+      summary: Download an image variant
+      description: |
+        Public assets are cached immutably. Private assets require the owner
+        session or the `media.asset.read` permission and are never cached by
+        shared caches.
+      parameters:
+        - $ref: "#/components/parameters/AssetID"
+        - $ref: "#/components/parameters/VariantName"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Image bytes
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Cache-Control:
+              description: Cache policy for public or private assets
+              schema:
+                type: string
+            Content-Disposition:
+              description: Suggested filename
+              schema:
+                type: string
+            Accept-Ranges:
+              description: Range requests are supported
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: The client cache is still valid
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    head:
+      tags: [media]
+      operationId: mediaHeadFile
+      summary: Read image headers
+      parameters:
+        - $ref: "#/components/parameters/AssetID"
+        - $ref: "#/components/parameters/VariantName"
+      responses:
+        "200":
+          description: Image headers without a body
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Cache-Control:
+              description: Cache policy for public or private assets
+              schema:
+                type: string
+        "304":
+          description: The client cache is still valid
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /health/live:
     get:
       tags: [system]
@@ -505,10 +761,44 @@ components:
       name: If-Match
       in: header
       required: true
-      description: ETag returned by GET /api/v1/access/permissions
+      description: ETag returned by the corresponding GET request
       schema:
         type: string
         example: '"3"'
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: ETag previously returned for the resource
+      schema:
+        type: string
+    AssetID:
+      name: assetID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    VariantName:
+      name: variant
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [original, thumb, large]
+    PageLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    PageCursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
   schemas:
     AuthCredentials:
       type: object
@@ -667,6 +957,154 @@ components:
           maxItems: 200
           items:
             $ref: "#/components/schemas/AccessPermission"
+    MediaVariant:
+      type: object
+      required: [name, mime, size_bytes, width, height, url]
+      properties:
+        name:
+          type: string
+          enum: [original, thumb, large]
+        mime:
+          type: string
+          enum: [image/jpeg, image/png]
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        url:
+          type: string
+          example: https://example.com/api/v1/media/files/33333333-3333-7333-8333-333333333333/original
+    MediaAsset:
+      type: object
+      required:
+        - id
+        - owner_id
+        - visibility
+        - mime
+        - size_bytes
+        - width
+        - height
+        - original_name
+        - alt
+        - title
+        - version
+        - created_at
+        - updated_at
+        - variants
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+        visibility:
+          type: string
+          enum: [public, private]
+        mime:
+          type: string
+          enum: [image/jpeg, image/png]
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        original_name:
+          type: string
+          maxLength: 255
+        alt:
+          type: string
+          maxLength: 500
+        title:
+          type: string
+          maxLength: 200
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaVariant"
+    MediaAssetResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/MediaAsset"
+    MediaAssetList:
+      type: object
+      required: [assets]
+      properties:
+        assets:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaAsset"
+    MediaAssetListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/MediaAssetList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    Pagination:
+      type: object
+      required: [limit, next_cursor]
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+        next_cursor:
+          type: string
+          nullable: true
+    MediaUploadRequest:
+      type: object
+      required: [file]
+      properties:
+        file:
+          type: string
+          format: binary
+        alt:
+          type: string
+          maxLength: 500
+        title:
+          type: string
+          maxLength: 200
+        visibility:
+          type: string
+          enum: [public, private]
+          default: private
+    MediaUpdateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        alt:
+          type: string
+          maxLength: 500
+        title:
+          type: string
+          maxLength: 200
+        visibility:
+          type: string
+          enum: [public, private]
     DemoItem:
       type: object
       required: [id, name, created_at]

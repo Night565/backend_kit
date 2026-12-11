@@ -3,10 +3,10 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/Night565/backend_kit/core/clock"
+	"github.com/Night565/backend_kit/core/httpx"
 )
 
 type cookies struct {
@@ -40,7 +40,7 @@ func newCookies(cfg CookieConfig, ttl time.Duration, clk clock.Clock) (*cookies,
 	if sameSite == http.SameSiteNoneMode && !cfg.Secure {
 		return nil, fmt.Errorf("httpapi: same-site none requires secure cookie")
 	}
-	if err := validateCookieName(name, cfg.Secure, cfg.Domain); err != nil {
+	if err := httpx.ValidateCookieName(name, cfg.Secure, cfg.Domain); err != nil {
 		return nil, err
 	}
 
@@ -52,21 +52,6 @@ func newCookies(cfg CookieConfig, ttl time.Duration, clk clock.Clock) (*cookies,
 		ttl:      ttl,
 		clock:    clk,
 	}, nil
-}
-
-func validateCookieName(name string, secure bool, domain string) error {
-	if strings.HasPrefix(name, "__Host-") && (!secure || domain != "") {
-		return fmt.Errorf("httpapi: %s cookie requires secure and no domain", name)
-	}
-	if strings.HasPrefix(name, "__Secure-") && !secure {
-		return fmt.Errorf("httpapi: %s cookie requires secure", name)
-	}
-
-	sample := http.Cookie{Name: name, Value: "token"}
-	if err := sample.Valid(); err != nil {
-		return fmt.Errorf("httpapi: invalid cookie name %q: %w", name, err)
-	}
-	return nil
 }
 
 func (c *cookies) set(w http.ResponseWriter, token string) {

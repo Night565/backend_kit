@@ -3,9 +3,9 @@
 Внутренняя библиотека веб-студии: набор независимо подключаемых Go-модулей и
 общая инфраструктура для backend-части клиентских сайтов.
 
-Текущее состояние: реализованы **Core**, модули **Auth**, **Access**, **Media**
-и **Forms**, демонстрационное приложение подтверждает архитектуру компиляцией,
-тестами и реальным запуском. Следующие модули — Notifications и Content.
+Текущее состояние: реализованы **Core**, модули **Auth**, **Access**, **Media**,
+**Forms** и **Notifications**, демонстрационное приложение подтверждает
+архитектуру компиляцией, тестами и реальным запуском. Следующий модуль — Content.
 
 ## Требования
 
@@ -69,6 +69,7 @@ modules/
   access/       # permissions, admin-набор прав роли user
   media/        # изображения, варианты, выдача, очистка
   forms/        # динамические формы, заявки, антиспам, очистка
+  notifications/ # email-шаблоны, правила, очередь и SMTP-доставка
 ```
 
 Правило зависимостей: `Delivery` и `Infrastructure` зависят от `Application`,
@@ -179,7 +180,8 @@ curl -I localhost:8080/api/v1/media/files/<asset-id>/original
 `select`, `radio`, `checkbox`, `checkbox_group`, `number`, `date`. Публичная
 отправка ограничена rate limit по IP и ханипотом; заполненный ханипот
 сохраняется как `spam` с ответом `201`. После не-спамовой заявки публикуется
-`forms.submission.created` в `core/events` для будущего Notifications.
+`forms.submission.created` в `core/events`; Notifications подписывается на него
+и отправляет письмо.
 
 ```bash
 # создать форму (после login и CSRF bootstrap)
@@ -196,6 +198,57 @@ curl -H 'Content-Type: application/json' \
 
 Retention и очистка: `make forms-cleanup`. Полный контракт —
 [core/docs/modules/forms.md](core/docs/modules/forms.md).
+
+## Notifications
+
+Модуль `modules/notifications` смонтирован как `/api/v1/notifications`. Он
+подписывается на `forms.submission.created`, применяет правила, рендерит шаблон
+и ставит письмо в PostgreSQL-очередь. SMTP-отправка выполняется worker'ом с
+повторами и exponential backoff.
+
+В демо модуль выключен по умолчанию, поэтому `make run` не требует SMTP.
+Включение:
+
+```yaml
+notifications:
+  enabled: true
+  from: "no-reply@example.com"
+  smtp:
+    host: "smtp.example.com"
+    port: 587
+    tls: "starttls"
+    username: "mailer"
+    password_env: NOTIFICATIONS_SMTP_PASSWORD
+```
+
+Пароль передаётся только через env, имя переменной задаётся в
+`password_env`. После миграций администратор создаёт шаблон и правило:
+
+```bash
+# шаблон
+curl -b /tmp/company-cookies \
+  -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -d '{"key":"forms.contact","name":"Contact","subject":"New: {{ .data.email }}","text_body":"Name: {{ .data.name }}"}' \
+  localhost:8080/api/v1/notifications/templates
+
+# правило: статический адрес + email из заявки
+curl -b /tmp/company-cookies \
+  -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -d '{"name":"Contact admin","event_name":"forms.submission.created","template_key":"forms.contact","recipients":{"static":["ops@example.com"],"event_paths":["data.email"]}}' \
+  localhost:8080/api/v1/notifications/rules
+```
+
+Административные маршруты:
+
+- `GET|POST /templates`, `GET|PUT|DELETE /templates/{id}`;
+- `GET|POST /rules`, `GET|PUT|DELETE /rules/{id}`;
+- `GET /deliveries`, `GET /deliveries/{id}`, `POST /deliveries/{id}/retry`;
+- `POST /templates/{id}/preview` и `POST /templates/{id}/test`.
+
+Шаблоны и правила защищены `ETag`/`If-Match`, все ответы — `no-store`.
+Доставка работает по принципу at-least-once; при аварийном завершении возможен
+дубликат. Retention и очистка: `make notifications-cleanup`. Полный контракт —
+[core/docs/modules/notifications.md](core/docs/modules/notifications.md).
 
 ## Метрики
 
@@ -266,6 +319,7 @@ router.Use(httpx.Tracing(httpx.TracingConfig{
 | `make idempotency-cleanup` | удалить истёкшие ключи идемпотентности |
 | `make media-cleanup` | очистить blob'ы и удалённые ассеты Media |
 | `make forms-cleanup` | очистить спам и удалённые заявки Forms |
+| `make notifications-cleanup` | очистить терминальные доставки Notifications |
 
 ## CI
 
@@ -307,6 +361,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 - [Модуль Access](core/docs/modules/access.md)
 - [Модуль Media](core/docs/modules/media.md)
 - [Модуль Forms](core/docs/modules/forms.md)
+- [Модуль Notifications](core/docs/modules/notifications.md)
 - ADR: [репозиторий и Go](core/docs/decisions/0001-repository-and-go-version.md),
   [HTTP](core/docs/decisions/0002-http-stack.md),
   [БД и миграции](core/docs/decisions/0003-database-and-migrations.md),
@@ -319,6 +374,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [Access](core/docs/decisions/0020-access.md),
   [Media](core/docs/decisions/0021-media.md),
   [Forms](core/docs/decisions/0022-forms.md),
+  [Notifications](core/docs/decisions/0023-notifications.md),
   [OpenAPI](core/docs/decisions/0015-openapi-contract.md),
   [ETag](core/docs/decisions/0016-etag-if-match.md),
   [реестр ошибок](core/docs/decisions/0017-error-code-registry.md),

@@ -134,6 +134,23 @@ func TestRouterMountsAuth(t *testing.T) {
 	}
 }
 
+func TestRouterMountsNotifications(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, nil, nil, httpapi.Modules{NotificationsHandler: handler})
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/notifications/templates", nil))
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+}
+
 func TestRouterMetricsUseFullMountedRoute(t *testing.T) {
 	metrics := prommetrics.New()
 	authHandler := chi.NewRouter()

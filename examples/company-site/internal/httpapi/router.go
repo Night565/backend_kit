@@ -22,11 +22,12 @@ import (
 )
 
 type Modules struct {
-	AuthHandler    http.Handler
-	AuthMiddleware func(http.Handler) http.Handler
-	AccessHandler  http.Handler
-	MediaHandler   http.Handler
-	FormsHandler   http.Handler
+	AuthHandler          http.Handler
+	AuthMiddleware       func(http.Handler) http.Handler
+	AccessHandler        http.Handler
+	MediaHandler         http.Handler
+	FormsHandler         http.Handler
+	NotificationsHandler http.Handler
 }
 
 func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics, limiter httpx.RateLimiter, modules Modules) (http.Handler, error) {
@@ -108,6 +109,9 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	}
 	if modules.FormsHandler != nil {
 		router.Mount("/api/v1/forms", modules.FormsHandler)
+	}
+	if modules.NotificationsHandler != nil {
+		router.Mount("/api/v1/notifications", modules.NotificationsHandler)
 	}
 
 	router.Route("/api/v1", func(r chi.Router) {

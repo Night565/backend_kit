@@ -85,6 +85,44 @@ func TestNewAuthModule(t *testing.T) {
 	}
 }
 
+func TestNewNotificationsModuleDisabled(t *testing.T) {
+	module, err := NewNotificationsModule(&appconfig.Config{}, logger.Nop(), lazyPool(t), nil, nil, nil)
+	if err != nil {
+		t.Fatalf("NewNotificationsModule: %v", err)
+	}
+	if module != nil {
+		t.Fatal("module must be nil when notifications are disabled")
+	}
+}
+
+func TestNewNotificationsModuleEnabled(t *testing.T) {
+	cfg := &appconfig.Config{}
+	cfg.Notifications.Enabled = true
+	cfg.Notifications.From = "no-reply@example.com"
+	cfg.Notifications.SMTP.Host = "127.0.0.1"
+	cfg.Notifications.SMTP.Port = 1025
+	cfg.Notifications.SMTP.TLS = "none"
+	cfg.Auth.CSRF.Disable = true
+
+	pool := lazyPool(t)
+	clk := clock.NewFake(time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC))
+	accessModule, err := NewAccessModule(cfg, logger.Nop(), pool, clk)
+	if err != nil {
+		t.Fatalf("NewAccessModule: %v", err)
+	}
+
+	module, err := NewNotificationsModule(cfg, logger.Nop(), pool, clk, accessModule, nil)
+	if err != nil {
+		t.Fatalf("NewNotificationsModule: %v", err)
+	}
+	if module.Handler() == nil {
+		t.Fatal("Handler() must not be nil")
+	}
+	if err := module.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
+
 func lazyPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 

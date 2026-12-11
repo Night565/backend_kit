@@ -16,6 +16,7 @@ import (
 	"github.com/Night565/backend_kit/modules/auth"
 	"github.com/Night565/backend_kit/modules/forms"
 	"github.com/Night565/backend_kit/modules/media"
+	"github.com/Night565/backend_kit/modules/notifications"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 	"github.com/Night565/backend_kit/examples/company-site/internal/httpapi"
@@ -121,14 +122,32 @@ func testModules(t *testing.T) httpapi.Modules {
 		t.Fatalf("forms.New: %v", err)
 	}
 
+	notificationsModule, err := notifications.New(notifications.Config{
+		DB:     pool,
+		Logger: logger.Nop(),
+		Access: accessModule,
+		Sender: contractSender{},
+		From:   "no-reply@example.com",
+		Worker: notifications.WorkerConfig{Disable: true},
+		CSRF:   notifications.CSRFConfig{Disable: true},
+	})
+	if err != nil {
+		t.Fatalf("notifications.New: %v", err)
+	}
+
 	return httpapi.Modules{
-		AuthHandler:    authModule.Handler(),
-		AuthMiddleware: authModule.Middleware,
-		AccessHandler:  accessModule.Handler(),
-		MediaHandler:   mediaModule.Handler(),
-		FormsHandler:   formsModule.Handler(),
+		AuthHandler:          authModule.Handler(),
+		AuthMiddleware:       authModule.Middleware,
+		AccessHandler:        accessModule.Handler(),
+		MediaHandler:         mediaModule.Handler(),
+		FormsHandler:         formsModule.Handler(),
+		NotificationsHandler: notificationsModule.Handler(),
 	}
 }
+
+type contractSender struct{}
+
+func (contractSender) Send(context.Context, notifications.Message) error { return nil }
 
 func TestOpenAPISpecIsServed(t *testing.T) {
 	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, nil, nil, httpapi.Modules{})

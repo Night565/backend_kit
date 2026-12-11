@@ -157,14 +157,17 @@ router.Mount("/api/v1/forms", formsModule.Handler())
 
 ```go
 type SubmissionCreatedEvent struct {
-    SubmissionID uuid.UUID
-    FormID       uuid.UUID
-    FormSlug     string
-    FormTitle    string
-    Data         map[string]any
-    CreatedAt    time.Time
+    SubmissionID uuid.UUID      `json:"submission_id"`
+    FormID       uuid.UUID      `json:"form_id"`
+    FormSlug     string         `json:"form_slug"`
+    FormTitle    string         `json:"form_title"`
+    Data         map[string]any `json:"data"`
+    CreatedAt    time.Time      `json:"created_at"`
 }
 ```
+
+JSON-теги фиксируют имена полей для шаблонов Notifications (`{{ .data.email }}`,
+`{{ .form_title }}`).
 
 `Publisher` — опциональная зависимость. В демо передаётся `core/events.Bus`.
 Ошибка публикации логируется и не отменяет уже сохранённую заявку: иначе клиент

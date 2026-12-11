@@ -3,9 +3,9 @@
 Внутренняя библиотека веб-студии: набор независимо подключаемых Go-модулей и
 общая инфраструктура для backend-части клиентских сайтов.
 
-Текущее состояние: реализован **Core MVP** и демонстрационное приложение, которое
-подтверждает архитектуру компиляцией и реальным запуском. Модуль Auth — следующий
-этап.
+Текущее состояние: реализованы **Core** и модуль **Auth**, демонстрационное
+приложение подтверждает архитектуру компиляцией, тестами и реальным запуском.
+Следующие модули — Access, Media, Forms.
 
 ## Требования
 
@@ -34,6 +34,15 @@ curl localhost:8080/api/v1/demo/items
 curl localhost:8080/health/live
 curl localhost:8080/health/ready
 curl localhost:8080/openapi.yaml
+
+# Auth: bootstrap CSRF, register, current user
+curl -c /tmp/company-cookies -b /tmp/company-cookies localhost:8080/api/v1/auth/csrf
+CSRF=$(awk '$6 == "csrf_token" {print $7}' /tmp/company-cookies)
+curl -c /tmp/company-cookies -b /tmp/company-cookies \
+  -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -d '{"email":"user@example.com","password":"password123"}' \
+  localhost:8080/api/v1/auth/register
+curl -b /tmp/company-cookies localhost:8080/api/v1/auth/me
 ```
 
 Остановка — `Ctrl+C` (graceful shutdown) и `make down` для базы.
@@ -54,6 +63,8 @@ core/
 examples/
   company-site/ # вертикальный срез: конфиг, БД, роутер, миграция, CLI
     api/        # OpenAPI-спека демо
+modules/
+  auth/         # регистрация, вход, сессии, CSRF, роли
 docs/
   architecture/ # обзор архитектуры
   decisions/    # ADR
@@ -76,6 +87,29 @@ export DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode
 
 В логах DSN, пароли, токены, cookie и заголовок authorization заменяются на
 `[REDACTED]`.
+
+## Auth
+
+Модуль `modules/auth` смонтирован как `/api/v1/auth`:
+
+- `GET /csrf` — получить CSRF-cookie;
+- `POST /register`, `POST /login`, `POST /logout`;
+- `GET /me`, `POST /logout-all`, `POST /password/change`;
+- `GET /sessions`, `DELETE /sessions/{id}`.
+
+Сессия — непрозрачный токен в cookie `auth_session` (`HttpOnly`,
+`SameSite=Lax`, `Secure` из конфигурации). Все unsafe-запросы требуют заголовок
+`X-CSRF-Token` со значением cookie `csrf_token`. Публичная регистрация
+включается через `auth.registration: open|closed`; админское создание не зависит
+от этого режима.
+
+```bash
+printf 'password123' | go run ./examples/company-site/cmd/users create \
+  -email admin@example.com -role admin
+```
+
+Пароль читается со stdin, а не из аргументов, чтобы не попадать в историю shell и
+`ps`. Полный контракт — [docs/modules/auth.md](docs/modules/auth.md).
 
 ## Метрики
 
@@ -103,7 +137,9 @@ export APP_RATE_LIMIT_BURST=100
 ```
 
 Для login/password reset используй `FailOpen: false` (fail-closed), для общего
-API — `true`, чтобы падение Redis не роняло сайт.
+API — `true`, чтобы падение Redis не роняло сайт. Auth-модуль держит отдельный
+limiter для `register`, `login` и `password/change` с `FailOpen: false`; для
+нескольких инстансов передай общий limiter в `auth.RateLimit.Limiter`.
 
 ## Tracing
 
@@ -168,14 +204,16 @@ GitHub Actions (`.github/workflows/ci.yml`) запускается на PR и pu
 }
 ```
 
-Статусы: 400 — некорректный запрос, 422 — ошибка валидации, 401/403 — доступ,
-404 — не найдено, 409 — конфликт, 429 — лимит, 500/503 — внутренние проблемы.
-Внутренние детали и stack trace клиенту не отдаются.
+Статусы: 400 — некорректный запрос, 401/403 — доступ, 404 — не найдено,
+409 — конфликт, 413 — тело слишком большое, 415 — неподдерживаемый
+Content-Type, 422 — ошибка валидации, 429 — лимит, 500/503/504 — внутренние
+проблемы. Внутренние детали и stack trace клиенту не отдаются.
 
 ## Документация
 
 - [Архитектура](docs/architecture/overview.md)
 - [Правила модулей](docs/module-guidelines.md)
+- [Инженерные стандарты](docs/engineering-standards.md)
 - [Коды ошибок](docs/error-codes.md)
 - [Модуль Auth](docs/modules/auth.md)
 - ADR: [репозиторий и Go](docs/decisions/0001-repository-and-go-version.md),
@@ -186,6 +224,7 @@ GitHub Actions (`.github/workflows/ci.yml`) запускается на PR и pu
   [логирование](docs/decisions/0006-logging.md),
   [конфигурация](docs/decisions/0007-configuration.md),
   [аутентификация](docs/decisions/0008-auth.md),
+  [identity для модулей](docs/decisions/0019-auth-identity.md),
   [OpenAPI](docs/decisions/0015-openapi-contract.md),
   [ETag](docs/decisions/0016-etag-if-match.md),
   [реестр ошибок](docs/decisions/0017-error-code-registry.md),

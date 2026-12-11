@@ -4,9 +4,9 @@ info:
   version: 1.0.0
   description: |
     Demo API of the Studio Backend Kit. The example shows the shared response
-    envelope, the error contract, health endpoints and Prometheus metrics.
-    Authentication and idempotency are provided by modules and are not part of
-    this demo yet.
+    envelope, the error contract, health endpoints, Prometheus metrics and the
+    Auth module (cookies, CSRF, sessions). Idempotency is demonstrated by the
+    demo but is not part of the Auth API.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -15,6 +15,8 @@ tags:
     description: Operational endpoints
   - name: demo
     description: Example business endpoints
+  - name: auth
+    description: Authentication and session management
 paths:
   /api/v1/ping:
     get:
@@ -75,6 +77,239 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/v1/auth/csrf:
+    get:
+      tags: [auth]
+      operationId: authCSRF
+      summary: Bootstrap the CSRF cookie
+      description: Sets the CSRF cookie that must be sent in X-CSRF-Token on unsafe auth requests.
+      responses:
+        "204":
+          description: CSRF cookie is set, or CSRF protection is disabled
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: authRegister
+      summary: Register a user and sign in
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentials"
+      responses:
+        "201":
+          description: User created and signed in
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: authLogin
+      summary: Sign in with email and password
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Signed in
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: authLogout
+      summary: Sign out the current session
+      description: Idempotent; the session cookie is cleared even when no session exists.
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Session cleared
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/logout-all:
+    post:
+      tags: [auth]
+      operationId: authLogoutAll
+      summary: Sign out all sessions
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: All sessions cleared
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      operationId: authMe
+      summary: Get the current user
+      security:
+        - authSession: []
+      responses:
+        "200":
+          description: Current user
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/password/change:
+    post:
+      tags: [auth]
+      operationId: authChangePassword
+      summary: Change the current password
+      description: Revokes all sessions except the current one.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: Password changed
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/sessions:
+    get:
+      tags: [auth]
+      operationId: authListSessions
+      summary: List active sessions
+      security:
+        - authSession: []
+      responses:
+        "200":
+          description: Active sessions of the current user
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/sessions/{sessionID}:
+    delete:
+      tags: [auth]
+      operationId: authRevokeSession
+      summary: Revoke an owned session
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Session revoked
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /health/live:
     get:
       tags: [system]
@@ -146,7 +381,128 @@ components:
         type: integer
         minimum: 1
         example: 10
+  securitySchemes:
+    authSession:
+      type: apiKey
+      in: cookie
+      name: auth_session
+  parameters:
+    CSRFToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Value of the CSRF cookie returned by GET /api/v1/auth/csrf
+      schema:
+        type: string
+    SessionID:
+      name: sessionID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
+    AuthCredentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: user@example.com
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          example: correct horse battery staple
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: user@example.com
+        password:
+          type: string
+          format: password
+          minLength: 1
+          example: correct horse battery staple
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          format: password
+          example: correct horse battery staple
+        new_password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          example: even better battery staple
+    AuthUser:
+      type: object
+      required: [id, email, role, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [user, admin]
+        created_at:
+          type: string
+          format: date-time
+    AuthUserResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [user]
+          properties:
+            user:
+              $ref: "#/components/schemas/AuthUser"
+    AuthSession:
+      type: object
+      required: [id, created_at, last_used_at, user_agent, ip, current]
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+        user_agent:
+          type: string
+        ip:
+          type: string
+        current:
+          type: boolean
+    AuthSessionsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [sessions]
+          properties:
+            sessions:
+              type: array
+              items:
+                $ref: "#/components/schemas/AuthSession"
     DemoItem:
       type: object
       required: [id, name, created_at]
@@ -235,6 +591,89 @@ components:
         error:
           $ref: "#/components/schemas/Error"
   responses:
+    BadRequest:
+      description: Malformed request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: invalid_request
+              message: Malformed JSON body
+    Unauthorized:
+      description: Authentication is required
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: unauthorized
+              message: Authentication required
+    Forbidden:
+      description: The action is not allowed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: forbidden
+              message: Access denied
+    NotFound:
+      description: The resource does not exist or is not owned by the caller
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: not_found
+              message: Session not found
+    Conflict:
+      description: The resource already exists
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: conflict
+              message: Email is already registered
+    ValidationFailed:
+      description: Request fields failed validation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: validation_failed
+              message: Validation failed
+              details:
+                - field: email
+                  code: email
+    PayloadTooLarge:
+      description: The request body exceeds the limit
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: payload_too_large
+              message: Request body is too large
+    UnsupportedMediaType:
+      description: The request content type is not supported
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: unsupported_media_type
+              message: Content-Type must be application/json
     RateLimited:
       description: The caller exceeded the rate limit
       headers:

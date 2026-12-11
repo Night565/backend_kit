@@ -47,12 +47,38 @@ type Config struct {
     IdleTTL      time.Duration
     BcryptCost   int
     Cookie       CookieConfig
+    CSRF         CSRFConfig
+    RateLimit    RateLimitConfig
+    MaxBodyBytes int64
 }
 
 type CookieConfig struct {
-    Name   string
-    Domain string
-    Secure bool
+    Name     string
+    Domain   string
+    Secure   bool
+    SameSite http.SameSite
+}
+
+type CSRFConfig struct {
+    Disable    bool
+    CookieName string
+    HeaderName string
+    Domain     string
+    Secure     bool
+    MaxAge     time.Duration
+}
+
+type RateLimitRule struct {
+    PerMinute int
+    Burst     int
+}
+
+type RateLimitConfig struct {
+    Disable        bool
+    Limiter        httpx.RateLimiter
+    Register       RateLimitRule
+    Login          RateLimitRule
+    PasswordChange RateLimitRule
 }
 
 type RegistrationMode string
@@ -84,6 +110,9 @@ type CreateUserInput struct {
 
 func New(cfg Config) (*Module, error)
 func (m *Module) Handler() http.Handler
+func (m *Module) Middleware(next http.Handler) http.Handler
+func (m *Module) RequireAuth(next http.Handler) http.Handler
+func (m *Module) AuthenticateToken(ctx context.Context, rawToken string) (Identity, error)
 func (m *Module) CreateUser(ctx context.Context, in CreateUserInput) (User, error)
 func Migrations() fs.FS
 ```
@@ -91,6 +120,38 @@ func Migrations() fs.FS
 `New` проверяет обязательные зависимости. `CreateUser` использует те же правила,
 что публичная регистрация, но не создаёт сессию и может задать роль. Пустая роль
 трактуется как `user`.
+
+### Identity для соседних модулей
+
+```go
+type Identity struct {
+    UserID    uuid.UUID
+    SessionID uuid.UUID
+    Role      Role
+}
+
+func IdentityFromContext(ctx context.Context) (Identity, bool)
+```
+
+`Module.Middleware` — опциональный middleware: анонимные запросы пропускаются,
+невалидная cookie очищается. Ошибка хранилища в нём логируется, а запрос идёт
+анонимно, чтобы публичные страницы не зависели от доступности Auth.
+`Module.RequireAuth` — обязательный: без identity отдаёт `401`, при ошибке
+хранилища — `500`. Если `Middleware` уже срезолвил пользователя, `RequireAuth`
+не ходит в БД повторно.
+
+```go
+router.Use(authModule.Middleware)
+
+router.Group(func(r chi.Router) {
+    r.Use(authModule.RequireAuth)
+    r.Get("/media/private", mediaHandler)
+})
+```
+
+`AuthenticateToken` возвращает `Identity` для серверных и будущих bearer
+сценариев, не трогая cookie и контекст. В контекст попадают только ID, session ID
+и роль; email и токены соседним модулям не передаются.
 
 ### Конфигурация
 
@@ -103,12 +164,27 @@ func Migrations() fs.FS
 | `SessionTTL` | нет | `720h` | больше нуля |
 | `IdleTTL` | нет | `168h` | больше нуля |
 | `BcryptCost` | нет | `12` | 10–14 |
-| `Cookie.Name` | нет | `auth_session` | непустое имя cookie |
+| `Cookie.Name` | нет | `auth_session` или `__Host-auth_session` | непустое имя cookie |
 | `Cookie.Domain` | нет | host-only | — |
 | `Cookie.Secure` | нет | `false` | в production — `true` |
+| `Cookie.SameSite` | нет | `Lax` | `Lax`, `Strict`; `None` только с `Secure` |
+| `CSRF.Disable` | нет | `false` | по умолчанию защита включена |
+| `CSRF.CookieName` | нет | `csrf_token` или `__Host-csrf_token` | — |
+| `CSRF.HeaderName` | нет | `X-CSRF-Token` | — |
+| `CSRF.MaxAge` | нет | сессионная cookie | не отрицательная |
+| `RateLimit.Disable` | нет | `false` | — |
+| `RateLimit.Register` | нет | 3/мин, burst 3 | положительные значения |
+| `RateLimit.Login` | нет | 5/мин, burst 5 | положительные значения |
+| `RateLimit.PasswordChange` | нет | 3/мин, burst 3 | положительные значения |
+| `RateLimit.Limiter` | нет | in-memory на процесс | для нескольких инстансов — Redis |
+| `MaxBodyBytes` | нет | `8192` | больше нуля |
 
 Модуль не читает конфигурацию приложения и не создаёт пул. Приложение передаёт
 только нужные поля.
+
+Если задан `RateLimit.Limiter`, его rate и burst настраивает приложение (например,
+`httpx/ratelimitredis`); модуль разделяет ключи префиксом endpoint. Без
+`Limiter` создаётся отдельный in-memory limiter на процесс для каждого endpoint.
 
 ## HTTP-контракт
 
@@ -119,7 +195,14 @@ func Migrations() fs.FS
 
 Небезопасные методы проходят через `httpx.CSRF`; `register`, `login` и
 `password/change` — через `httpx.RateLimit` с `FailOpen: false`. Тело запроса
-ограничено 8 KiB, ответы с cookie отдаются с `Cache-Control: no-store`.
+ограничено 8 KiB, ответы отдаются с `Cache-Control: no-store`.
+
+### GET /api/v1/auth/csrf
+
+Публичный safe-метод для bootstrap CSRF. Выставляет CSRF-cookie и отвечает
+`204 No Content`. Клиент читает cookie и отправляет её значение в заголовке
+`X-CSRF-Token` на каждом unsafe-запросе. Если CSRF выключен, endpoint остаётся
+доступным и просто отвечает `204`.
 
 ### Cookie
 
@@ -129,6 +212,7 @@ func Migrations() fs.FS
 Set-Cookie: auth_session=<token>; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000; Expires=...
 ```
 
+При `Secure=true` и пустом `Domain` имя по умолчанию — `__Host-auth_session`.
 `Secure` и `Domain` добавляются, если заданы в конфигурации. При logout и при
 `401` устаревшая cookie очищается (`Max-Age=0`).
 
@@ -234,12 +318,16 @@ cookie.
 
 | Код | HTTP | Когда |
 |---|---|---|
-| `invalid_request` | 400 | битый JSON, неверный Content-Type |
+| `invalid_request` | 400 | битый JSON или пустое тело |
 | `validation_failed` | 422 | email, пароль или смена пароля не прошли проверку |
 | `unauthorized` | 401 | нет, просрочена или отозвана сессия; неверная пара email/пароль |
-| `forbidden` | 403 | публичная регистрация выключена |
+| `forbidden` | 403 | публичная регистрация выключена; CSRF-токен отсутствует или неверен |
 | `not_found` | 404 | сессия не найдена или принадлежит другому пользователю |
 | `conflict` | 409 | email уже зарегистрирован |
+| `payload_too_large` | 413 | тело запроса больше лимита |
+| `unsupported_media_type` | 415 | Content-Type не `application/json` |
+| `rate_limited` | 429 | превышен лимит попыток; есть `Retry-After` |
+| `request_timeout` | 504 | истёк дедлайн контекста |
 | `internal_error` | 500 | ошибка БД, хэшера или генератора токенов |
 
 Наружу не отдаются SQL, cause, хэши, токены и факт существования пользователя
@@ -359,10 +447,16 @@ type Auditor interface {
 - Логин выполняет сравнение с фиктивным хэшем при отсутствии пользователя,
   чтобы время ответа не выдавало существование email; отключённый пользователь
   получает тот же общий `401`.
-- Cookie: `HttpOnly`, `SameSite=Lax`, `Secure` из конфигурации; токен не
-  попадает в логи и JSON.
+- Cookie: `HttpOnly`, `SameSite=Lax`, `Secure` из конфигурации; при `Secure` и
+  пустом `Domain` используется префикс `__Host-`. Токен не попадает в логи и JSON.
+- CSRF — double-submit: токен в отдельной cookie и заголовке
+  `X-CSRF-Token`; unsafe-методы без совпадения получают `403`.
+- Rate limiting включён по умолчанию для register, login и password change,
+  `FailOpen: false`; для нескольких инстансов приложение подключает Redis limiter.
 - Аудит фиксирует действие, результат и причину отказа с user/session ID, IP и
   user agent; пароли, токены и email в события не попадают.
+- В контекст соседних модулей попадают только `UserID`, `SessionID` и `Role`;
+  токены и email не экспортируются через `IdentityFromContext`.
 - `SameSite=Lax` защищает от cross-site POST с cookie, но требует same-site
   размещения API и фронтенда. Cross-site сценарий — ответственность приложения.
 - Роль не даёт прав сама по себе: проверки авторизации появятся вместе с
@@ -393,6 +487,8 @@ runner, err := migrations.NewMulti(db, []migrations.Source{
 - Fuzz: нормализация email идемпотентна и не паникует на произвольном вводе.
 - Integration: PostgreSQL по `TEST_DATABASE_URL`, иначе `t.Skip`.
 - HTTP: `httptest` для статусов, cookie, JSON-конверта и middleware.
+- Middleware: опциональный резолв, анонимный запрос, очистка cookie, `401` у
+  `RequireAuth` и отсутствие повторного запроса после `Middleware`.
 - Contract: `New` с минимальной конфигурацией и проверка ошибок конфигурации.
 
 ## Интеграция в приложение
@@ -403,9 +499,17 @@ auth:
   session_ttl: 720h
   idle_ttl: 168h
   bcrypt_cost: 12
+  max_body_bytes: 8192
   cookie:
     secure: false
     domain: ""
+  csrf:
+    disable: false
+  rate_limit:
+    disable: false
+    login:
+      per_minute: 5
+      burst: 5
 ```
 
 ```go
@@ -418,9 +522,18 @@ authModule, err := auth.New(auth.Config{
     IdleTTL:      cfg.Auth.IdleTTL,
     BcryptCost:   cfg.Auth.BcryptCost,
     Cookie:       auth.CookieConfig{Secure: cfg.Auth.Cookie.Secure, Domain: cfg.Auth.Cookie.Domain},
+    MaxBodyBytes: cfg.Auth.MaxBodyBytes,
 })
 router.Mount("/api/v1/auth", authModule.Handler())
 ```
 
 Админское создание пользователя в demo-приложении — отдельная CLI-команда,
-вызывающая `authModule.CreateUser`.
+вызывающая `authModule.CreateUser`:
+
+```bash
+printf 'password123' | go run ./examples/company-site/cmd/users create \
+  -email admin@example.com -role admin
+```
+
+Модуль подключён в `examples/company-site/internal/bootstrap`, миграции
+объединены в `cmd/migrate`, а `/api/v1/auth` смонтирован в роутере приложения.

@@ -99,7 +99,8 @@ JSON/YAML-сериализации и логировании значение з
 
 ## Следующие шаги
 
-1. Auth MVP: domain, application, postgres/http adapters, миграции, тесты.
+1. Auth — реализован: domain, application, postgres/http adapters, миграции,
+   CSRF, rate limiting и тесты.
 2. Access + Media.
 3. Forms + Notifications.
 4. Стабилизация публичных контрактов и `v1.0.0`.

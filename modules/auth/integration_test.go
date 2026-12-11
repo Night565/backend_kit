@@ -122,6 +122,34 @@ func TestHTTPFlow(t *testing.T) {
 	}
 	newPasswordCookie := cookie(t, recorder, "auth_session")
 
+	expectedIdentity, err := module.AuthenticateToken(ctx, loginCookie.Value)
+	if err != nil {
+		t.Fatalf("AuthenticateToken() error = %v", err)
+	}
+
+	protected := module.Middleware(module.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		current, ok := auth.IdentityFromContext(r.Context())
+		if !ok {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = fmt.Fprintf(w, "%s|%s|%s", current.UserID, current.SessionID, current.Role)
+	})))
+
+	recorder = request(t, protected, http.MethodGet, "/", "", loginCookie)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("protected status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	expectedBody := fmt.Sprintf("%s|%s|%s", expectedIdentity.UserID, expectedIdentity.SessionID, expectedIdentity.Role)
+	if recorder.Body.String() != expectedBody {
+		t.Fatalf("identity = %q, want %q", recorder.Body.String(), expectedBody)
+	}
+
+	recorder = request(t, protected, http.MethodGet, "/", "", nil)
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous protected status = %d, want 401", recorder.Code)
+	}
+
 	recorder = request(t, handler, http.MethodPost, "/logout-all", "", newPasswordCookie)
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("logout-all status = %d", recorder.Code)

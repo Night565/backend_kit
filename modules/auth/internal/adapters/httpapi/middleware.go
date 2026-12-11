@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -11,23 +10,11 @@ import (
 
 	apperrors "github.com/Night565/backend_kit/core/errors"
 	"github.com/Night565/backend_kit/core/httpx"
-	"github.com/Night565/backend_kit/modules/auth/internal/domain"
+	"github.com/Night565/backend_kit/core/logger"
+	"github.com/Night565/backend_kit/modules/auth/internal/identity"
 )
 
 const maxUserAgentRunes = 512
-
-type identity struct {
-	user     domain.User
-	session  domain.Session
-	rawToken string
-}
-
-type identityKey struct{}
-
-func identityFrom(ctx context.Context) (identity, bool) {
-	value, ok := ctx.Value(identityKey{}).(identity)
-	return value, ok
-}
 
 func (h *Handler) noStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -37,16 +24,36 @@ func (h *Handler) noStore(next http.Handler) http.Handler {
 	})
 }
 
-func (h *Handler) requireAuth(next http.Handler) http.Handler {
+func (h *Handler) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rawToken := h.cookies.read(r)
-		if rawToken == "" {
-			h.cookies.clear(w)
-			httpx.WriteError(w, r, apperrors.Unauthorized("Authentication required"))
+		current, present, err := h.resolveIdentity(r)
+		if err != nil {
+			if apperrors.IsCode(err, apperrors.CodeUnauthorized) {
+				h.cookies.clear(w)
+				next.ServeHTTP(w, r)
+				return
+			}
+			logger.FromContext(r.Context()).Warn("auth identity resolution failed", "error", err)
+			next.ServeHTTP(w, r)
+			return
+		}
+		if !present {
+			next.ServeHTTP(w, r)
 			return
 		}
 
-		result, err := h.service.Authenticate(r.Context(), rawToken)
+		next.ServeHTTP(w, r.WithContext(identity.With(r.Context(), current)))
+	})
+}
+
+func (h *Handler) RequireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := identity.From(r.Context()); ok {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		current, present, err := h.resolveIdentity(r)
 		if err != nil {
 			if apperrors.IsCode(err, apperrors.CodeUnauthorized) {
 				h.cookies.clear(w)
@@ -54,14 +61,32 @@ func (h *Handler) requireAuth(next http.Handler) http.Handler {
 			httpx.WriteError(w, r, err)
 			return
 		}
+		if !present {
+			h.cookies.clear(w)
+			httpx.WriteError(w, r, apperrors.Unauthorized("Authentication required"))
+			return
+		}
 
-		ctx := context.WithValue(r.Context(), identityKey{}, identity{
-			user:     result.User,
-			session:  result.Session,
-			rawToken: result.RawToken,
-		})
-		next.ServeHTTP(w, r.WithContext(ctx))
+		next.ServeHTTP(w, r.WithContext(identity.With(r.Context(), current)))
 	})
+}
+
+func (h *Handler) resolveIdentity(r *http.Request) (identity.Identity, bool, error) {
+	rawToken := h.cookies.read(r)
+	if rawToken == "" {
+		return identity.Identity{}, false, nil
+	}
+
+	result, err := h.service.Authenticate(r.Context(), rawToken)
+	if err != nil {
+		return identity.Identity{}, false, err
+	}
+
+	return identity.Identity{
+		User:     result.User,
+		Session:  result.Session,
+		RawToken: result.RawToken,
+	}, true, nil
 }
 
 func newRateLimit(prefix string, rule RateLimitRule, shared httpx.RateLimiter, disabled bool) (func(http.Handler) http.Handler, error) {

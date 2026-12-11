@@ -110,6 +110,9 @@ type CreateUserInput struct {
 
 func New(cfg Config) (*Module, error)
 func (m *Module) Handler() http.Handler
+func (m *Module) Middleware(next http.Handler) http.Handler
+func (m *Module) RequireAuth(next http.Handler) http.Handler
+func (m *Module) AuthenticateToken(ctx context.Context, rawToken string) (Identity, error)
 func (m *Module) CreateUser(ctx context.Context, in CreateUserInput) (User, error)
 func Migrations() fs.FS
 ```
@@ -117,6 +120,38 @@ func Migrations() fs.FS
 `New` проверяет обязательные зависимости. `CreateUser` использует те же правила,
 что публичная регистрация, но не создаёт сессию и может задать роль. Пустая роль
 трактуется как `user`.
+
+### Identity для соседних модулей
+
+```go
+type Identity struct {
+    UserID    uuid.UUID
+    SessionID uuid.UUID
+    Role      Role
+}
+
+func IdentityFromContext(ctx context.Context) (Identity, bool)
+```
+
+`Module.Middleware` — опциональный middleware: анонимные запросы пропускаются,
+невалидная cookie очищается. Ошибка хранилища в нём логируется, а запрос идёт
+анонимно, чтобы публичные страницы не зависели от доступности Auth.
+`Module.RequireAuth` — обязательный: без identity отдаёт `401`, при ошибке
+хранилища — `500`. Если `Middleware` уже срезолвил пользователя, `RequireAuth`
+не ходит в БД повторно.
+
+```go
+router.Use(authModule.Middleware)
+
+router.Group(func(r chi.Router) {
+    r.Use(authModule.RequireAuth)
+    r.Get("/media/private", mediaHandler)
+})
+```
+
+`AuthenticateToken` возвращает `Identity` для серверных и будущих bearer
+сценариев, не трогая cookie и контекст. В контекст попадают только ID, session ID
+и роль; email и токены соседним модулям не передаются.
 
 ### Конфигурация
 
@@ -420,6 +455,8 @@ type Auditor interface {
   `FailOpen: false`; для нескольких инстансов приложение подключает Redis limiter.
 - Аудит фиксирует действие, результат и причину отказа с user/session ID, IP и
   user agent; пароли, токены и email в события не попадают.
+- В контекст соседних модулей попадают только `UserID`, `SessionID` и `Role`;
+  токены и email не экспортируются через `IdentityFromContext`.
 - `SameSite=Lax` защищает от cross-site POST с cookie, но требует same-site
   размещения API и фронтенда. Cross-site сценарий — ответственность приложения.
 - Роль не даёт прав сама по себе: проверки авторизации появятся вместе с
@@ -450,6 +487,8 @@ runner, err := migrations.NewMulti(db, []migrations.Source{
 - Fuzz: нормализация email идемпотентна и не паникует на произвольном вводе.
 - Integration: PostgreSQL по `TEST_DATABASE_URL`, иначе `t.Skip`.
 - HTTP: `httptest` для статусов, cookie, JSON-конверта и middleware.
+- Middleware: опциональный резолв, анонимный запрос, очистка cookie, `401` у
+  `RequireAuth` и отсутствие повторного запроса после `Middleware`.
 - Contract: `New` с минимальной конфигурацией и проверка ошибок конфигурации.
 
 ## Интеграция в приложение

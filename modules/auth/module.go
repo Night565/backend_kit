@@ -32,7 +32,7 @@ const (
 
 type Module struct {
 	service *application.Service
-	handler http.Handler
+	handler *httpapi.Handler
 	log     *slog.Logger
 }
 
@@ -132,6 +132,14 @@ func (m *Module) Handler() http.Handler {
 	return m.handler
 }
 
+func (m *Module) Middleware(next http.Handler) http.Handler {
+	return m.handler.Middleware(next)
+}
+
+func (m *Module) RequireAuth(next http.Handler) http.Handler {
+	return m.handler.RequireAuth(next)
+}
+
 func parseRegistrationMode(mode RegistrationMode) (bool, error) {
 	switch mode {
 	case "", RegistrationClosed:
@@ -213,6 +221,14 @@ func normalizeRule(rule RateLimitRule, perMinute, burst int) (httpapi.RateLimitR
 		rule.Burst = burst
 	}
 	return httpapi.RateLimitRule{PerMinute: rule.PerMinute, Burst: rule.Burst}, nil
+}
+
+func (m *Module) AuthenticateToken(ctx context.Context, rawToken string) (Identity, error) {
+	result, err := m.service.Authenticate(m.withLogger(ctx), rawToken)
+	if err != nil {
+		return Identity{}, err
+	}
+	return identityFromDomain(result.User, result.Session), nil
 }
 
 func (m *Module) withLogger(ctx context.Context) context.Context {

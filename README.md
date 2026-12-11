@@ -223,6 +223,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [логирование](docs/decisions/0006-logging.md),
   [конфигурация](docs/decisions/0007-configuration.md),
   [аутентификация](docs/decisions/0008-auth.md),
+  [identity для модулей](docs/decisions/0019-auth-identity.md),
   [OpenAPI](docs/decisions/0015-openapi-contract.md),
   [ETag](docs/decisions/0016-etag-if-match.md),
   [реестр ошибок](docs/decisions/0017-error-code-registry.md),

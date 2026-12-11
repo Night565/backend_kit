@@ -14,9 +14,11 @@ import (
 
 	"github.com/Night565/backend_kit/core/clock"
 	apperrors "github.com/Night565/backend_kit/core/errors"
+	"github.com/Night565/backend_kit/core/logger"
 	"github.com/Night565/backend_kit/modules/auth/internal/application"
 	"github.com/Night565/backend_kit/modules/auth/internal/domain"
 	"github.com/Night565/backend_kit/modules/auth/internal/domain/values"
+	"github.com/Night565/backend_kit/modules/auth/internal/identity"
 )
 
 var (
@@ -654,7 +656,147 @@ func TestNewValidatesConfig(t *testing.T) {
 	}
 }
 
-func newTestHandler(t *testing.T, service Service, mutate func(*Config)) http.Handler {
+func TestOptionalMiddleware(t *testing.T) {
+	var calls int
+	service := &fakeService{authenticateFn: func(context.Context, string) (application.AuthResult, error) {
+		calls++
+		return testAuthResult(), nil
+	}}
+	handler := newTestHandler(t, service, nil)
+	middleware := handler.Middleware(identityTestHandler())
+
+	anonymous := serve(middleware, httptest.NewRequest(http.MethodGet, "/", nil))
+	if anonymous.Code != http.StatusNoContent {
+		t.Fatalf("anonymous status = %d", anonymous.Code)
+	}
+	if calls != 0 {
+		t.Fatalf("Authenticate calls = %d, want 0", calls)
+	}
+
+	authenticated := serve(middleware, withCookie(httptest.NewRequest(http.MethodGet, "/", nil), "auth_session", "raw-token"))
+	if authenticated.Code != http.StatusOK {
+		t.Fatalf("authenticated status = %d", authenticated.Code)
+	}
+	if got := authenticated.Header().Get("X-User-ID"); got != testUserID.String() {
+		t.Fatalf("user ID = %q", got)
+	}
+	if calls != 1 {
+		t.Fatalf("Authenticate calls = %d, want 1", calls)
+	}
+}
+
+func TestOptionalMiddlewareInvalidTokenIsAnonymous(t *testing.T) {
+	service := &fakeService{authenticateFn: func(context.Context, string) (application.AuthResult, error) {
+		return application.AuthResult{}, apperrors.Unauthorized("Authentication required")
+	}}
+	handler := newTestHandler(t, service, nil)
+
+	recorder := serve(
+		handler.Middleware(identityTestHandler()),
+		withCookie(httptest.NewRequest(http.MethodGet, "/", nil), "auth_session", "stale"),
+	)
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want anonymous 204", recorder.Code)
+	}
+	cookie := responseCookie(t, recorder, "auth_session")
+	if cookie == nil || cookie.MaxAge != -1 {
+		t.Fatalf("cookie = %+v, want cleared session cookie", cookie)
+	}
+}
+
+func TestOptionalMiddlewareInternalErrorIsAnonymous(t *testing.T) {
+	service := &fakeService{authenticateFn: func(context.Context, string) (application.AuthResult, error) {
+		return application.AuthResult{}, stderrors.New("database failed")
+	}}
+	handler := newTestHandler(t, service, nil)
+
+	recorder := serve(
+		handler.Middleware(identityTestHandler()),
+		withCookie(httptest.NewRequest(http.MethodGet, "/", nil), "auth_session", "raw-token").WithContext(logger.WithLogger(context.Background(), logger.Nop())),
+	)
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want anonymous 204", recorder.Code)
+	}
+}
+
+func TestRequireAuth(t *testing.T) {
+	var calls int
+	service := &fakeService{authenticateFn: func(context.Context, string) (application.AuthResult, error) {
+		calls++
+		return testAuthResult(), nil
+	}}
+	handler := newTestHandler(t, service, nil)
+	required := handler.RequireAuth(identityTestHandler())
+
+	anonymous := serve(required, httptest.NewRequest(http.MethodGet, "/", nil))
+	if anonymous.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous status = %d", anonymous.Code)
+	}
+	if cookie := responseCookie(t, anonymous, "auth_session"); cookie == nil || cookie.MaxAge != -1 {
+		t.Fatalf("cookie = %+v, want cleared session cookie", cookie)
+	}
+	if calls != 0 {
+		t.Fatalf("Authenticate calls = %d, want 0", calls)
+	}
+
+	authenticated := serve(required, withCookie(httptest.NewRequest(http.MethodGet, "/", nil), "auth_session", "raw-token"))
+	if authenticated.Code != http.StatusOK {
+		t.Fatalf("authenticated status = %d", authenticated.Code)
+	}
+	if got := authenticated.Header().Get("X-User-ID"); got != testUserID.String() {
+		t.Fatalf("user ID = %q", got)
+	}
+}
+
+func TestRequireAuthUsesResolvedIdentity(t *testing.T) {
+	var calls int
+	service := &fakeService{authenticateFn: func(context.Context, string) (application.AuthResult, error) {
+		calls++
+		return testAuthResult(), nil
+	}}
+	handler := newTestHandler(t, service, nil)
+	wrapped := handler.Middleware(handler.RequireAuth(identityTestHandler()))
+
+	recorder := serve(wrapped, withCookie(httptest.NewRequest(http.MethodGet, "/", nil), "auth_session", "raw-token"))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	if calls != 1 {
+		t.Fatalf("Authenticate calls = %d, want 1", calls)
+	}
+}
+
+func TestRequireAuthInvalidToken(t *testing.T) {
+	service := &fakeService{authenticateFn: func(context.Context, string) (application.AuthResult, error) {
+		return application.AuthResult{}, apperrors.Unauthorized("Authentication required")
+	}}
+	handler := newTestHandler(t, service, nil)
+
+	recorder := serve(
+		handler.RequireAuth(identityTestHandler()),
+		withCookie(httptest.NewRequest(http.MethodGet, "/", nil), "auth_session", "stale"),
+	)
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	if cookie := responseCookie(t, recorder, "auth_session"); cookie == nil || cookie.MaxAge != -1 {
+		t.Fatalf("cookie = %+v, want cleared session cookie", cookie)
+	}
+}
+
+func identityTestHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		current, ok := identity.From(r.Context())
+		if !ok {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("X-User-ID", current.User.ID.String())
+		w.WriteHeader(http.StatusOK)
+	})
+}
+
+func newTestHandler(t *testing.T, service Service, mutate func(*Config)) *Handler {
 	t.Helper()
 
 	cfg := Config{

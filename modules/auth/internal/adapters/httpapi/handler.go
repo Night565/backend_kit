@@ -12,9 +12,11 @@ import (
 	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/core/validation"
 	"github.com/Night565/backend_kit/modules/auth/internal/application"
+	"github.com/Night565/backend_kit/modules/auth/internal/identity"
 )
 
 type Handler struct {
+	chi.Router
 	service      Service
 	validator    *validation.Validator
 	cookies      *cookies
@@ -25,7 +27,7 @@ type Handler struct {
 	maxBodyBytes int64
 }
 
-func New(cfg Config) (http.Handler, error) {
+func New(cfg Config) (*Handler, error) {
 	if cfg.Service == nil {
 		return nil, fmt.Errorf("httpapi: service is required")
 	}
@@ -94,10 +96,11 @@ func New(cfg Config) (http.Handler, error) {
 		}
 	}
 
-	return handler.router(), nil
+	handler.Router = handler.routes()
+	return handler, nil
 }
 
-func (h *Handler) router() http.Handler {
+func (h *Handler) routes() chi.Router {
 	router := chi.NewRouter()
 	router.Use(h.noStore)
 	router.Use(httpx.MaxBodyBytes(h.maxBodyBytes))
@@ -113,7 +116,7 @@ func (h *Handler) router() http.Handler {
 	router.Post("/logout", h.logout)
 
 	router.Group(func(router chi.Router) {
-		router.Use(h.requireAuth)
+		router.Use(h.RequireAuth)
 		router.Get("/me", h.me)
 		router.Post("/logout-all", h.logoutAll)
 		router.With(h.passwordRate).Post("/password/change", h.changePassword)
@@ -185,22 +188,22 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
-	current, ok := identityFrom(r.Context())
+	current, ok := identity.From(r.Context())
 	if !ok {
 		httpx.WriteError(w, r, apperrors.Unauthorized("Authentication required"))
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, userData{User: userToResponse(current.user)})
+	httpx.WriteJSON(w, http.StatusOK, userData{User: userToResponse(current.User)})
 }
 
 func (h *Handler) logoutAll(w http.ResponseWriter, r *http.Request) {
-	current, ok := identityFrom(r.Context())
+	current, ok := identity.From(r.Context())
 	if !ok {
 		httpx.WriteError(w, r, apperrors.Unauthorized("Authentication required"))
 		return
 	}
 
-	if err := h.service.LogoutAll(r.Context(), current.user.ID); err != nil {
+	if err := h.service.LogoutAll(r.Context(), current.User.ID); err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
@@ -209,7 +212,7 @@ func (h *Handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
-	current, ok := identityFrom(r.Context())
+	current, ok := identity.From(r.Context())
 	if !ok {
 		httpx.WriteError(w, r, apperrors.Unauthorized("Authentication required"))
 		return
@@ -221,8 +224,8 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.ChangePassword(r.Context(), application.ChangePasswordInput{
-		UserID:          current.user.ID,
-		SessionID:       current.session.ID,
+		UserID:          current.User.ID,
+		SessionID:       current.Session.ID,
 		CurrentPassword: request.CurrentPassword,
 		NewPassword:     request.NewPassword,
 	}); err != nil {
@@ -233,13 +236,13 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) sessions(w http.ResponseWriter, r *http.Request) {
-	current, ok := identityFrom(r.Context())
+	current, ok := identity.From(r.Context())
 	if !ok {
 		httpx.WriteError(w, r, apperrors.Unauthorized("Authentication required"))
 		return
 	}
 
-	sessions, err := h.service.ListSessions(r.Context(), current.user.ID, current.session.ID)
+	sessions, err := h.service.ListSessions(r.Context(), current.User.ID, current.Session.ID)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -248,7 +251,7 @@ func (h *Handler) sessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) revokeSession(w http.ResponseWriter, r *http.Request) {
-	current, ok := identityFrom(r.Context())
+	current, ok := identity.From(r.Context())
 	if !ok {
 		httpx.WriteError(w, r, apperrors.Unauthorized("Authentication required"))
 		return
@@ -260,11 +263,11 @@ func (h *Handler) revokeSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.service.RevokeSession(r.Context(), current.user.ID, sessionID); err != nil {
+	if err := h.service.RevokeSession(r.Context(), current.User.ID, sessionID); err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if sessionID == current.session.ID {
+	if sessionID == current.Session.ID {
 		h.cookies.clear(w)
 	}
 	httpx.NoContent(w)

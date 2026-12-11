@@ -2,8 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -18,25 +21,34 @@ import (
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics, limiter httpx.RateLimiter) (http.Handler, error) {
+func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics, limiter httpx.RateLimiter, authHandler http.Handler) (http.Handler, error) {
+	proxies, err := trustedProxies(cfg.App.TrustedProxies)
+	if err != nil {
+		return nil, err
+	}
+
 	router := chi.NewRouter()
 	router.Use(httpx.RequestID(log))
+	router.Use(httpx.RealIP(httpx.RealIPConfig{TrustedProxies: proxies}))
 	if metrics != nil {
 		router.Use(httpx.MetricsMiddleware(httpx.MetricsConfig{
 			Metrics:   metrics,
 			RouteFunc: chiRoute,
 		}))
 	}
-	router.Use(httpx.Recover(log))
 	router.Use(httpx.AccessLog(log))
+	router.Use(httpx.Recover(log))
 	router.Use(httpx.Timeout(15 * time.Second))
 	router.Use(httpx.MaxBodyBytes(httpx.DefaultMaxBodyBytes))
 	router.Use(httpx.SecurityHeaders())
 
 	if len(cfg.CORS.AllowedOrigins) > 0 {
 		cors, err := httpx.CORS(httpx.CORSConfig{
-			AllowedOrigins: cfg.CORS.AllowedOrigins,
-			MaxAge:         10 * time.Minute,
+			AllowedOrigins:   cfg.CORS.AllowedOrigins,
+			AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Request-Id", "X-CSRF-Token"},
+			ExposedHeaders:   []string{"X-Request-Id"},
+			AllowCredentials: cfg.CORS.AllowCredentials,
+			MaxAge:           10 * time.Minute,
 		})
 		if err != nil {
 			return nil, err
@@ -70,6 +82,10 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 		rateLimitMiddleware = middleware
 	}
 
+	if authHandler != nil {
+		router.Mount("/api/v1/auth", authHandler)
+	}
+
 	router.Route("/api/v1", func(r chi.Router) {
 		if rateLimitMiddleware != nil {
 			r.Use(rateLimitMiddleware)
@@ -98,6 +114,22 @@ func chiRoute(r *http.Request) string {
 		}
 	}
 	return "unmatched"
+}
+
+func trustedProxies(raw []string) ([]netip.Prefix, error) {
+	prefixes := make([]netip.Prefix, 0, len(raw))
+	for _, value := range raw {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			return nil, fmt.Errorf("httpapi: trusted proxy prefix must not be empty")
+		}
+		prefix, err := netip.ParsePrefix(value)
+		if err != nil {
+			return nil, fmt.Errorf("httpapi: invalid trusted proxy %q: %w", value, err)
+		}
+		prefixes = append(prefixes, prefix)
+	}
+	return prefixes, nil
 }
 
 type demoItem struct {

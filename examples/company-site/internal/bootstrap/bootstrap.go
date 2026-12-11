@@ -8,6 +8,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	ratelimit "golang.org/x/time/rate"
 
+	"github.com/Night565/backend_kit/core/clock"
 	"github.com/Night565/backend_kit/core/database"
 	"github.com/Night565/backend_kit/core/database/pgxmetrics"
 	"github.com/Night565/backend_kit/core/events"
@@ -62,7 +63,12 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	}
 	defer closeLimiter()
 
-	router, err := httpapi.NewRouter(cfg, log, pool, metrics, limiter)
+	authModule, err := NewAuthModule(cfg, log, pool, clock.New())
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+
+	router, err := httpapi.NewRouter(cfg, log, pool, metrics, limiter, authModule.Handler())
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}

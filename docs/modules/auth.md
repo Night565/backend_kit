@@ -489,4 +489,12 @@ router.Mount("/api/v1/auth", authModule.Handler())
 ```
 
 Админское создание пользователя в demo-приложении — отдельная CLI-команда,
-вызывающая `authModule.CreateUser`.
+вызывающая `authModule.CreateUser`:
+
+```bash
+printf 'password123' | go run ./examples/company-site/cmd/users create \
+  -email admin@example.com -role admin
+```
+
+Модуль подключён в `examples/company-site/internal/bootstrap`, миграции
+объединены в `cmd/migrate`, а `/api/v1/auth` смонтирован в роутере приложения.

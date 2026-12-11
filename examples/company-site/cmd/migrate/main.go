@@ -10,6 +10,7 @@ import (
 	"github.com/Night565/backend_kit/core/database"
 	"github.com/Night565/backend_kit/core/logger"
 	kitmigrations "github.com/Night565/backend_kit/core/migrations"
+	"github.com/Night565/backend_kit/modules/auth"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 	demomigrations "github.com/Night565/backend_kit/examples/company-site/migrations"
@@ -60,6 +61,7 @@ func run() error {
 
 	runner, err := kitmigrations.NewMulti(db, []kitmigrations.Source{
 		{Name: "company-site", FS: demomigrations.FS},
+		{Name: "auth", FS: auth.Migrations()},
 	}, kitmigrations.Config{
 		Verbose: cfg.Log.Level == "debug",
 	}, log)

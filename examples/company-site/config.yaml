@@ -2,6 +2,7 @@ app:
   name: company-site
   env: development
   http_addr: ":8080"
+  trusted_proxies: []
 
 postgres:
   dsn_env: DATABASE_URL
@@ -14,9 +15,33 @@ log:
   level: info
   format: json
 
+auth:
+  registration: open
+  session_ttl: 720h
+  idle_ttl: 168h
+  bcrypt_cost: 12
+  max_body_bytes: 8192
+  cookie:
+    secure: false
+    domain: ""
+  csrf:
+    disable: false
+  rate_limit:
+    disable: false
+    register:
+      per_minute: 3
+      burst: 3
+    login:
+      per_minute: 5
+      burst: 5
+    password_change:
+      per_minute: 3
+      burst: 3
+
 cors:
   allowed_origins:
     - http://localhost:3000
+  allow_credentials: true
 
 rate_limit:
   redis_addr: ""

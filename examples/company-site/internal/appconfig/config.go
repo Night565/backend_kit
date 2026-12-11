@@ -10,9 +10,10 @@ import (
 
 type Config struct {
 	App struct {
-		Name     string `yaml:"name" env:"APP_NAME" validate:"required"`
-		Env      string `yaml:"env" env:"APP_ENV" validate:"oneof=development production"`
-		HTTPAddr string `yaml:"http_addr" env:"APP_HTTP_ADDR" validate:"required"`
+		Name           string   `yaml:"name" env:"APP_NAME" validate:"required"`
+		Env            string   `yaml:"env" env:"APP_ENV" validate:"oneof=development production"`
+		HTTPAddr       string   `yaml:"http_addr" env:"APP_HTTP_ADDR" validate:"required"`
+		TrustedProxies []string `yaml:"trusted_proxies"`
 	} `yaml:"app"`
 
 	Postgres struct {
@@ -28,8 +29,30 @@ type Config struct {
 		Format string `yaml:"format" env:"APP_LOG_FORMAT" validate:"omitempty,oneof=json text"`
 	} `yaml:"log"`
 
+	Auth struct {
+		Registration string        `yaml:"registration" env:"APP_AUTH_REGISTRATION" validate:"omitempty,oneof=open closed"`
+		SessionTTL   time.Duration `yaml:"session_ttl" env:"APP_AUTH_SESSION_TTL" validate:"omitempty,gt=0"`
+		IdleTTL      time.Duration `yaml:"idle_ttl" env:"APP_AUTH_IDLE_TTL" validate:"omitempty,gt=0"`
+		BcryptCost   int           `yaml:"bcrypt_cost" env:"APP_AUTH_BCRYPT_COST" validate:"omitempty,min=10,max=14"`
+		MaxBodyBytes int64         `yaml:"max_body_bytes" env:"APP_AUTH_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
+		Cookie       struct {
+			Secure bool   `yaml:"secure" env:"APP_AUTH_COOKIE_SECURE"`
+			Domain string `yaml:"domain" env:"APP_AUTH_COOKIE_DOMAIN"`
+		} `yaml:"cookie"`
+		CSRF struct {
+			Disable bool `yaml:"disable" env:"APP_AUTH_CSRF_DISABLE"`
+		} `yaml:"csrf"`
+		RateLimit struct {
+			Disable        bool     `yaml:"disable" env:"APP_AUTH_RATE_LIMIT_DISABLE"`
+			Register       AuthRule `yaml:"register"`
+			Login          AuthRule `yaml:"login"`
+			PasswordChange AuthRule `yaml:"password_change"`
+		} `yaml:"rate_limit"`
+	} `yaml:"auth"`
+
 	CORS struct {
-		AllowedOrigins []string `yaml:"allowed_origins"`
+		AllowedOrigins   []string `yaml:"allowed_origins"`
+		AllowCredentials bool     `yaml:"allow_credentials" env:"APP_CORS_ALLOW_CREDENTIALS"`
 	} `yaml:"cors"`
 
 	RateLimit struct {
@@ -38,6 +61,11 @@ type Config struct {
 		Rate      float64 `yaml:"rate" env:"APP_RATE_LIMIT_RATE" validate:"omitempty,gt=0"`
 		Burst     int     `yaml:"burst" env:"APP_RATE_LIMIT_BURST" validate:"omitempty,gt=0"`
 	} `yaml:"rate_limit"`
+}
+
+type AuthRule struct {
+	PerMinute int `yaml:"per_minute"`
+	Burst     int `yaml:"burst"`
 }
 
 func Load() (*Config, error) {

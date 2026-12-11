@@ -26,6 +26,7 @@ type Modules struct {
 	AuthMiddleware func(http.Handler) http.Handler
 	AccessHandler  http.Handler
 	MediaHandler   http.Handler
+	FormsHandler   http.Handler
 }
 
 func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics, limiter httpx.RateLimiter, modules Modules) (http.Handler, error) {
@@ -104,6 +105,9 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	}
 	if modules.MediaHandler != nil {
 		router.Mount("/api/v1/media", modules.MediaHandler)
+	}
+	if modules.FormsHandler != nil {
+		router.Mount("/api/v1/forms", modules.FormsHandler)
 	}
 
 	router.Route("/api/v1", func(r chi.Router) {

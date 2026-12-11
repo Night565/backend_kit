@@ -48,7 +48,6 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	defer pool.Close()
 
 	bus := events.NewBus(log)
-	_ = bus
 
 	metrics := prommetrics.New()
 	dbMetrics, err := pgxmetrics.New(pool)
@@ -78,11 +77,17 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
+	formsModule, err := NewFormsModule(cfg, log, pool, clock.New(), accessModule, bus)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+
 	router, err := httpapi.NewRouter(cfg, log, pool, metrics, limiter, httpapi.Modules{
 		AuthHandler:    authModule.Handler(),
 		AuthMiddleware: authModule.Middleware,
 		AccessHandler:  accessModule.Handler(),
 		MediaHandler:   mediaModule.Handler(),
+		FormsHandler:   formsModule.Handler(),
 	})
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)

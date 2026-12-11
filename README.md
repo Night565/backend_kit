@@ -3,9 +3,9 @@
 Внутренняя библиотека веб-студии: набор независимо подключаемых Go-модулей и
 общая инфраструктура для backend-части клиентских сайтов.
 
-Текущее состояние: реализованы **Core**, модули **Auth**, **Access** и
-**Media**, демонстрационное приложение подтверждает архитектуру компиляцией,
-тестами и реальным запуском. Следующие модули — Notifications и Forms.
+Текущее состояние: реализованы **Core**, модули **Auth**, **Access**, **Media**
+и **Forms**, демонстрационное приложение подтверждает архитектуру компиляцией,
+тестами и реальным запуском. Следующие модули — Notifications и Content.
 
 ## Требования
 
@@ -60,6 +60,7 @@ core/
   logger/       # slog, уровни, редакция секретов
   migrations/   # goose runner поверх embedded FS
   validation/   # обёртка над validator/v10
+  docs/         # архитектура, ADR, правила модулей
 examples/
   company-site/ # вертикальный срез: конфиг, БД, роутер, миграция, CLI
     api/        # OpenAPI-спека демо
@@ -67,10 +68,7 @@ modules/
   auth/         # регистрация, вход, сессии, CSRF, роли
   access/       # permissions, admin-набор прав роли user
   media/        # изображения, варианты, выдача, очистка
-docs/
-  architecture/ # обзор архитектуры
-  decisions/    # ADR
-  module-guidelines.md
+  forms/        # динамические формы, заявки, антиспам, очистка
 ```
 
 Правило зависимостей: `Delivery` и `Infrastructure` зависят от `Application`,
@@ -111,7 +109,7 @@ printf 'password123' | go run ./examples/company-site/cmd/users create \
 ```
 
 Пароль читается со stdin, а не из аргументов, чтобы не попадать в историю shell и
-`ps`. Полный контракт — [docs/modules/auth.md](docs/modules/auth.md).
+`ps`. Полный контракт — [core/docs/modules/auth.md](core/docs/modules/auth.md).
 
 ## Access
 
@@ -132,7 +130,7 @@ router.With(accessModule.Require(content.PermissionArticleRead)).
 
 Изменение набора защищено compare-and-swap по версии: `GET` возвращает `ETag`,
 `PUT` требует `If-Match` и отвечает `412` при параллельной правке. Полный
-контракт — [docs/modules/access.md](docs/modules/access.md).
+контракт — [core/docs/modules/access.md](core/docs/modules/access.md).
 
 ## Media
 
@@ -164,7 +162,40 @@ curl -I localhost:8080/api/v1/media/files/<asset-id>/original
 
 Тело запроса ограничено 17 MiB (`app.max_body_bytes`); reverse proxy должен
 пропускать не меньше этого значения. Полный контракт —
-[docs/modules/media.md](docs/modules/media.md).
+[core/docs/modules/media.md](core/docs/modules/media.md).
+
+## Forms
+
+Модуль `modules/forms` смонтирован как `/api/v1/forms`:
+
+- `GET /public/{slug}` — активная форма для сайта;
+- `POST /public/{slug}/submissions` — отправка заявки без auth и CSRF;
+- `GET|POST /` — список и создание форм;
+- `GET|PUT|DELETE /{id}` — чтение, замена и архивация;
+- `GET /{id}/submissions` — заявки с фильтрами и курсором;
+- `GET|PATCH|DELETE /{id}/submissions/{submissionID}` — карточка и обработка.
+
+Поля формы описаны JSONB-схемой: `text`, `email`, `tel`, `url`, `textarea`,
+`select`, `radio`, `checkbox`, `checkbox_group`, `number`, `date`. Публичная
+отправка ограничена rate limit по IP и ханипотом; заполненный ханипот
+сохраняется как `spam` с ответом `201`. После не-спамовой заявки публикуется
+`forms.submission.created` в `core/events` для будущего Notifications.
+
+```bash
+# создать форму (после login и CSRF bootstrap)
+curl -b /tmp/company-cookies \
+  -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -d '{"slug":"contact","title":"Contact","status":"active","fields":[{"key":"email","type":"email","label":"Email","required":true}],"settings":{"honeypot_field":"_hp"}}' \
+  localhost:8080/api/v1/forms
+
+# отправить заявку без auth и CSRF
+curl -H 'Content-Type: application/json' \
+  -d '{"data":{"email":"alice@example.com"}}' \
+  localhost:8080/api/v1/forms/public/contact/submissions
+```
+
+Retention и очистка: `make forms-cleanup`. Полный контракт —
+[core/docs/modules/forms.md](core/docs/modules/forms.md).
 
 ## Метрики
 
@@ -234,6 +265,7 @@ router.Use(httpx.Tracing(httpx.TracingConfig{
 | `make migrate-up/down/status/version` | управление миграциями |
 | `make idempotency-cleanup` | удалить истёкшие ключи идемпотентности |
 | `make media-cleanup` | очистить blob'ы и удалённые ассеты Media |
+| `make forms-cleanup` | очистить спам и удалённые заявки Forms |
 
 ## CI
 
@@ -267,25 +299,27 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 
 ## Документация
 
-- [Архитектура](docs/architecture/overview.md)
-- [Правила модулей](docs/module-guidelines.md)
-- [Инженерные стандарты](docs/engineering-standards.md)
-- [Коды ошибок](docs/error-codes.md)
-- [Модуль Auth](docs/modules/auth.md)
-- [Модуль Access](docs/modules/access.md)
-- [Модуль Media](docs/modules/media.md)
-- ADR: [репозиторий и Go](docs/decisions/0001-repository-and-go-version.md),
-  [HTTP](docs/decisions/0002-http-stack.md),
-  [БД и миграции](docs/decisions/0003-database-and-migrations.md),
-  [ошибки](docs/decisions/0004-error-contract.md),
-  [события](docs/decisions/0005-events.md),
-  [логирование](docs/decisions/0006-logging.md),
-  [конфигурация](docs/decisions/0007-configuration.md),
-  [аутентификация](docs/decisions/0008-auth.md),
-  [identity для модулей](docs/decisions/0019-auth-identity.md),
-  [Access](docs/decisions/0020-access.md),
-  [Media](docs/decisions/0021-media.md),
-  [OpenAPI](docs/decisions/0015-openapi-contract.md),
-  [ETag](docs/decisions/0016-etag-if-match.md),
-  [реестр ошибок](docs/decisions/0017-error-code-registry.md),
-  [CI и линтеры](docs/decisions/0018-ci-linters-govulncheck.md)
+- [Архитектура](core/docs/architecture/overview.md)
+- [Правила модулей](core/docs/module-guidelines.md)
+- [Инженерные стандарты](core/docs/engineering-standards.md)
+- [Коды ошибок](core/docs/error-codes.md)
+- [Модуль Auth](core/docs/modules/auth.md)
+- [Модуль Access](core/docs/modules/access.md)
+- [Модуль Media](core/docs/modules/media.md)
+- [Модуль Forms](core/docs/modules/forms.md)
+- ADR: [репозиторий и Go](core/docs/decisions/0001-repository-and-go-version.md),
+  [HTTP](core/docs/decisions/0002-http-stack.md),
+  [БД и миграции](core/docs/decisions/0003-database-and-migrations.md),
+  [ошибки](core/docs/decisions/0004-error-contract.md),
+  [события](core/docs/decisions/0005-events.md),
+  [логирование](core/docs/decisions/0006-logging.md),
+  [конфигурация](core/docs/decisions/0007-configuration.md),
+  [аутентификация](core/docs/decisions/0008-auth.md),
+  [identity для модулей](core/docs/decisions/0019-auth-identity.md),
+  [Access](core/docs/decisions/0020-access.md),
+  [Media](core/docs/decisions/0021-media.md),
+  [Forms](core/docs/decisions/0022-forms.md),
+  [OpenAPI](core/docs/decisions/0015-openapi-contract.md),
+  [ETag](core/docs/decisions/0016-etag-if-match.md),
+  [реестр ошибок](core/docs/decisions/0017-error-code-registry.md),
+  [CI и линтеры](core/docs/decisions/0018-ci-linters-govulncheck.md)

@@ -57,6 +57,20 @@ media:
       per_minute: 30
       burst: 10
 
+forms:
+  max_body_bytes: 262144
+  public_max_body_bytes: 65536
+  max_data_bytes: 65536
+  retention: 0s
+  spam_retention: 720h
+  deleted_retention: 168h
+  rate_limit:
+    disable: false
+    fail_closed: false
+    submit:
+      per_minute: 5
+      burst: 5
+
 rate_limit:
   redis_addr: ""
   prefix: company-site

@@ -14,6 +14,7 @@ import (
 	"github.com/Night565/backend_kit/core/logger"
 	"github.com/Night565/backend_kit/modules/access"
 	"github.com/Night565/backend_kit/modules/auth"
+	"github.com/Night565/backend_kit/modules/forms"
 	"github.com/Night565/backend_kit/modules/media"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
@@ -38,6 +39,9 @@ func TestRouterMatchesSpec(t *testing.T) {
 		}
 
 		pathItem := doc.Paths.Find(route)
+		if pathItem == nil && strings.HasSuffix(route, "/") && route != "/" {
+			pathItem = doc.Paths.Find(strings.TrimSuffix(route, "/"))
+		}
 		if pathItem == nil {
 			t.Errorf("route %s %s is not documented", method, route)
 			return nil
@@ -106,11 +110,23 @@ func testModules(t *testing.T) httpapi.Modules {
 		t.Fatalf("media.New: %v", err)
 	}
 
+	formsModule, err := forms.New(forms.Config{
+		DB:        pool,
+		Logger:    logger.Nop(),
+		Access:    accessModule,
+		CSRF:      forms.CSRFConfig{Disable: true},
+		RateLimit: forms.RateLimitConfig{Disable: true},
+	})
+	if err != nil {
+		t.Fatalf("forms.New: %v", err)
+	}
+
 	return httpapi.Modules{
 		AuthHandler:    authModule.Handler(),
 		AuthMiddleware: authModule.Middleware,
 		AccessHandler:  accessModule.Handler(),
 		MediaHandler:   mediaModule.Handler(),
+		FormsHandler:   formsModule.Handler(),
 	}
 }
 

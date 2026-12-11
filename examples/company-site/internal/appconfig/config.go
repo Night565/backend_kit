@@ -72,6 +72,23 @@ type Config struct {
 		} `yaml:"rate_limit"`
 	} `yaml:"media"`
 
+	Forms struct {
+		MaxBodyBytes       int64         `yaml:"max_body_bytes" env:"APP_FORMS_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
+		PublicMaxBodyBytes int64         `yaml:"public_max_body_bytes" env:"APP_FORMS_PUBLIC_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
+		MaxDataBytes       int           `yaml:"max_data_bytes" env:"APP_FORMS_MAX_DATA_BYTES" validate:"omitempty,gt=0"`
+		Retention          time.Duration `yaml:"retention" env:"APP_FORMS_RETENTION" validate:"omitempty,gte=0"`
+		SpamRetention      time.Duration `yaml:"spam_retention" env:"APP_FORMS_SPAM_RETENTION" validate:"omitempty,gte=0"`
+		DeletedRetention   time.Duration `yaml:"deleted_retention" env:"APP_FORMS_DELETED_RETENTION" validate:"omitempty,gte=0"`
+		RateLimit          struct {
+			Disable    bool `yaml:"disable" env:"APP_FORMS_RATE_LIMIT_DISABLE"`
+			FailClosed bool `yaml:"fail_closed" env:"APP_FORMS_RATE_LIMIT_FAIL_CLOSED"`
+			Submit     struct {
+				PerMinute int `yaml:"per_minute"`
+				Burst     int `yaml:"burst"`
+			} `yaml:"submit"`
+		} `yaml:"rate_limit"`
+	} `yaml:"forms"`
+
 	RateLimit struct {
 		RedisAddr string  `yaml:"redis_addr" env:"APP_RATE_LIMIT_REDIS_ADDR"`
 		Prefix    string  `yaml:"prefix" env:"APP_RATE_LIMIT_PREFIX"`

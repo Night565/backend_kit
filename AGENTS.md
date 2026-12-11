@@ -11,8 +11,9 @@
 - Один Go-модуль, один репозиторий. Модули — пакетные наборы внутри него.
 - Архитектура: модульный монолит + Clean Architecture + прагматичный CQRS.
 - Go 1.26+ (toolchain 1.26.12), PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
-- Текущее состояние: готовы Core, модуль Auth и демо `examples/company-site`.
-  Следующий этап — Access. Публичный API модулей ещё не стабилизирован (`v0.x`).
+- Текущее состояние: готовы Core, модули Auth и Access, демо
+  `examples/company-site`. Следующий этап — Media. Публичный API модулей ещё не
+  стабилизирован (`v0.x`).
 
 Подробности: `README.md`, `docs/architecture/overview.md`,
 `docs/module-guidelines.md`, ADR в `docs/decisions/`.

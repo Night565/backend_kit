@@ -12,6 +12,7 @@ import (
 
 	"github.com/Night565/backend_kit/core/httpx/prommetrics"
 	"github.com/Night565/backend_kit/core/logger"
+	"github.com/Night565/backend_kit/modules/access"
 	"github.com/Night565/backend_kit/modules/auth"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
@@ -21,7 +22,7 @@ import (
 func TestRouterMatchesSpec(t *testing.T) {
 	doc := loadSpec(t)
 
-	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, prommetrics.New(), nil, testAuthHandler(t))
+	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, prommetrics.New(), nil, testModules(t))
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
@@ -62,7 +63,7 @@ func TestRouterMatchesSpec(t *testing.T) {
 	}
 }
 
-func testAuthHandler(t *testing.T) http.Handler {
+func testModules(t *testing.T) httpapi.Modules {
 	t.Helper()
 
 	pool, err := pgxpool.New(context.Background(), "postgres://user:pass@127.0.0.1:1/db?sslmode=disable")
@@ -71,7 +72,7 @@ func testAuthHandler(t *testing.T) http.Handler {
 	}
 	t.Cleanup(pool.Close)
 
-	module, err := auth.New(auth.Config{
+	authModule, err := auth.New(auth.Config{
 		DB:           pool,
 		Logger:       logger.Nop(),
 		BcryptCost:   10,
@@ -82,11 +83,25 @@ func testAuthHandler(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatalf("auth.New: %v", err)
 	}
-	return module.Handler()
+
+	accessModule, err := access.New(access.Config{
+		DB:     pool,
+		Logger: logger.Nop(),
+		CSRF:   access.CSRFConfig{Disable: true},
+	})
+	if err != nil {
+		t.Fatalf("access.New: %v", err)
+	}
+
+	return httpapi.Modules{
+		AuthHandler:    authModule.Handler(),
+		AuthMiddleware: authModule.Middleware,
+		AccessHandler:  accessModule.Handler(),
+	}
 }
 
 func TestOpenAPISpecIsServed(t *testing.T) {
-	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, nil, nil, nil)
+	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, nil, nil, httpapi.Modules{})
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}

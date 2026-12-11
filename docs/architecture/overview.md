@@ -47,7 +47,7 @@ Core содержит только технические примитивы, п
 Модуль — отдельный пакетный набор с публичной точкой входа:
 
 ```text
-modules/auth/
+modules/<name>/
   module.go          # New, Config, Handler
   api.go             # публичные контракты для соседних модулей
   internal/
@@ -101,6 +101,8 @@ JSON/YAML-сериализации и логировании значение з
 
 1. Auth — реализован: domain, application, postgres/http adapters, миграции,
    CSRF, rate limiting и тесты.
-2. Access + Media.
-3. Forms + Notifications.
-4. Стабилизация публичных контрактов и `v1.0.0`.
+2. Access — реализован: фиксированные роли `admin`/`user`, permissions,
+   admin-набор прав с ETag/If-Match, аудит и тесты.
+3. Media.
+4. Forms + Notifications.
+5. Стабилизация публичных контрактов и `v1.0.0`.

@@ -3,9 +3,9 @@
 Внутренняя библиотека веб-студии: набор независимо подключаемых Go-модулей и
 общая инфраструктура для backend-части клиентских сайтов.
 
-Текущее состояние: реализованы **Core** и модуль **Auth**, демонстрационное
-приложение подтверждает архитектуру компиляцией, тестами и реальным запуском.
-Следующие модули — Access, Media, Forms.
+Текущее состояние: реализованы **Core**, модули **Auth** и **Access**,
+демонстрационное приложение подтверждает архитектуру компиляцией, тестами и
+реальным запуском. Следующие модули — Media, Forms.
 
 ## Требования
 
@@ -65,6 +65,7 @@ examples/
     api/        # OpenAPI-спека демо
 modules/
   auth/         # регистрация, вход, сессии, CSRF, роли
+  access/       # permissions, admin-набор прав роли user
 docs/
   architecture/ # обзор архитектуры
   decisions/    # ADR
@@ -110,6 +111,27 @@ printf 'password123' | go run ./examples/company-site/cmd/users create \
 
 Пароль читается со stdin, а не из аргументов, чтобы не попадать в историю shell и
 `ps`. Полный контракт — [docs/modules/auth.md](docs/modules/auth.md).
+
+## Access
+
+Модуль `modules/access` смонтирован как `/api/v1/access`:
+
+- `GET /me` — права текущего пользователя;
+- `GET /permissions` — набор прав роли `user` (только admin);
+- `PUT /permissions` — замена набора с обязательным `If-Match` (только admin).
+
+Ролевая модель фиксирована: `admin` — суперпользователь, все остальные получают
+общий набор прав роли `user`. Permission имеет формат `resource.action`
+(`content.article.read`) и объявляется модулем-владельцем. Защита маршрута:
+
+```go
+router.With(accessModule.Require(content.PermissionArticleRead)).
+    Get("/articles", handler)
+```
+
+Изменение набора защищено compare-and-swap по версии: `GET` возвращает `ETag`,
+`PUT` требует `If-Match` и отвечает `412` при параллельной правке. Полный
+контракт — [docs/modules/access.md](docs/modules/access.md).
 
 ## Метрики
 
@@ -216,6 +238,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 - [Инженерные стандарты](docs/engineering-standards.md)
 - [Коды ошибок](docs/error-codes.md)
 - [Модуль Auth](docs/modules/auth.md)
+- [Модуль Access](docs/modules/access.md)
 - ADR: [репозиторий и Go](docs/decisions/0001-repository-and-go-version.md),
   [HTTP](docs/decisions/0002-http-stack.md),
   [БД и миграции](docs/decisions/0003-database-and-migrations.md),
@@ -225,6 +248,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [конфигурация](docs/decisions/0007-configuration.md),
   [аутентификация](docs/decisions/0008-auth.md),
   [identity для модулей](docs/decisions/0019-auth-identity.md),
+  [Access](docs/decisions/0020-access.md),
   [OpenAPI](docs/decisions/0015-openapi-contract.md),
   [ETag](docs/decisions/0016-etag-if-match.md),
   [реестр ошибок](docs/decisions/0017-error-code-registry.md),

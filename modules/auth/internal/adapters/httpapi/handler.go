@@ -78,7 +78,7 @@ func New(cfg Config) (*Handler, error) {
 				csrfName = "csrf_token"
 			}
 		}
-		if err := validateCookieName(csrfName, cfg.CSRF.Secure, cfg.CSRF.Domain); err != nil {
+		if err := httpx.ValidateCookieName(csrfName, cfg.CSRF.Secure, cfg.CSRF.Domain); err != nil {
 			return nil, err
 		}
 

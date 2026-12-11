@@ -12,12 +12,12 @@ import (
 const EventSubmissionCreated = "forms.submission.created"
 
 type SubmissionCreatedEvent struct {
-	SubmissionID uuid.UUID
-	FormID       uuid.UUID
-	FormSlug     string
-	FormTitle    string
-	Data         map[string]any
-	CreatedAt    time.Time
+	SubmissionID uuid.UUID      `json:"submission_id"`
+	FormID       uuid.UUID      `json:"form_id"`
+	FormSlug     string         `json:"form_slug"`
+	FormTitle    string         `json:"form_title"`
+	Data         map[string]any `json:"data"`
+	CreatedAt    time.Time      `json:"created_at"`
 }
 
 func (e SubmissionCreatedEvent) EventName() string {

@@ -82,13 +82,33 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
-	router, err := httpapi.NewRouter(cfg, log, pool, metrics, limiter, httpapi.Modules{
+	notificationsModule, err := NewNotificationsModule(cfg, log, pool, clock.New(), accessModule, bus)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+	if notificationsModule != nil {
+		if err := notificationsModule.Start(ctx); err != nil {
+			return fmt.Errorf("bootstrap: start notifications: %w", err)
+		}
+		defer func() {
+			if err := notificationsModule.Close(); err != nil {
+				log.Error("notifications shutdown failed", "error", err)
+			}
+		}()
+	}
+
+	modules := httpapi.Modules{
 		AuthHandler:    authModule.Handler(),
 		AuthMiddleware: authModule.Middleware,
 		AccessHandler:  accessModule.Handler(),
 		MediaHandler:   mediaModule.Handler(),
 		FormsHandler:   formsModule.Handler(),
-	})
+	}
+	if notificationsModule != nil {
+		modules.NotificationsHandler = notificationsModule.Handler()
+	}
+
+	router, err := httpapi.NewRouter(cfg, log, pool, metrics, limiter, modules)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}

@@ -6,8 +6,8 @@ info:
     Demo API of the Studio Backend Kit. The example shows the shared response
     envelope, the error contract, health endpoints, Prometheus metrics and the
     Auth module (cookies, CSRF, sessions), Access permissions, Media image
-    uploads and Forms submissions. Idempotency is demonstrated by the demo but is
-    not part of the Auth API.
+    uploads, Forms submissions and Notifications email delivery. Idempotency is
+    demonstrated by the demo but is not part of the Auth API.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -24,6 +24,8 @@ tags:
     description: Image upload, metadata and delivery
   - name: forms
     description: Dynamic website forms and submitted entries
+  - name: notifications
+    description: Email templates, notification rules and the delivery queue
 paths:
   /api/v1/ping:
     get:
@@ -1058,6 +1060,536 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/v1/notifications/templates:
+    get:
+      tags: [notifications]
+      operationId: notificationsListTemplates
+      summary: List email templates
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: A page of templates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTemplateListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [notifications]
+      operationId: notificationsCreateTemplate
+      summary: Create an email template
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationTemplateRequest"
+      responses:
+        "201":
+          description: Template created
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTemplateResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/notifications/templates/{templateID}:
+    get:
+      tags: [notifications]
+      operationId: notificationsGetTemplate
+      summary: Read an email template
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/TemplateID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Email template
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTemplateResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [notifications]
+      operationId: notificationsUpdateTemplate
+      summary: Update an email template
+      description: Requires If-Match with the ETag returned by GET.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/TemplateID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationTemplateUpdateRequest"
+      responses:
+        "200":
+          description: Updated template
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTemplateResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [notifications]
+      operationId: notificationsDeleteTemplate
+      summary: Delete an email template
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/TemplateID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Template deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/notifications/templates/{templateID}/preview:
+    post:
+      tags: [notifications]
+      operationId: notificationsPreviewTemplate
+      summary: Render a template without sending
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/TemplateID"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationPreviewRequest"
+      responses:
+        "200":
+          description: Rendered message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPreviewResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/notifications/templates/{templateID}/test:
+    post:
+      tags: [notifications]
+      operationId: notificationsTestTemplate
+      summary: Queue a test email
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/TemplateID"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationTestRequest"
+      responses:
+        "202":
+          description: Test deliveries queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTestResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/notifications/rules:
+    get:
+      tags: [notifications]
+      operationId: notificationsListRules
+      summary: List notification rules
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+        - name: event
+          in: query
+          schema:
+            type: string
+            maxLength: 128
+        - name: enabled
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: A page of rules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationRuleListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [notifications]
+      operationId: notificationsCreateRule
+      summary: Create a notification rule
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationRuleRequest"
+      responses:
+        "201":
+          description: Rule created
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationRuleResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/notifications/rules/{ruleID}:
+    get:
+      tags: [notifications]
+      operationId: notificationsGetRule
+      summary: Read a notification rule
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/RuleID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Notification rule
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationRuleResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [notifications]
+      operationId: notificationsUpdateRule
+      summary: Update a notification rule
+      description: Requires If-Match with the ETag returned by GET.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/RuleID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationRuleRequest"
+      responses:
+        "200":
+          description: Updated rule
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationRuleResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [notifications]
+      operationId: notificationsDeleteRule
+      summary: Delete a notification rule
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/RuleID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Rule deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/notifications/deliveries:
+    get:
+      tags: [notifications]
+      operationId: notificationsListDeliveries
+      summary: List notification deliveries
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, sending, sent, failed]
+        - name: event
+          in: query
+          schema:
+            type: string
+            maxLength: 128
+        - name: rule_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: A page of deliveries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationDeliveryListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/notifications/deliveries/{deliveryID}:
+    get:
+      tags: [notifications]
+      operationId: notificationsGetDelivery
+      summary: Read a delivery with the rendered message
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/DeliveryID"
+      responses:
+        "200":
+          description: Delivery details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationDeliveryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/notifications/deliveries/{deliveryID}/retry:
+    post:
+      tags: [notifications]
+      operationId: notificationsRetryDelivery
+      summary: Retry a failed delivery
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/DeliveryID"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Delivery scheduled for retry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationDeliveryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /health/live:
     get:
       tags: [system]
@@ -1198,6 +1730,27 @@ components:
         type: string
         pattern: '^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$'
         example: contact
+    TemplateID:
+      name: templateID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RuleID:
+      name: ruleID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DeliveryID:
+      name: deliveryID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     VariantName:
       name: variant
       in: path
@@ -1798,6 +2351,340 @@ components:
         status:
           type: string
           enum: [new, read, processed, spam]
+    NotificationRecipients:
+      type: object
+      description: At least one static address or event path is required.
+      properties:
+        static:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 254
+        event_paths:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 256
+    NotificationTemplate:
+      type: object
+      required: [id, key, name, subject, text_body, html_body, version, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type: string
+          pattern: '^[a-z][a-z0-9_.-]{0,63}$'
+        name:
+          type: string
+          maxLength: 200
+        subject:
+          type: string
+          maxLength: 998
+        text_body:
+          type: string
+          maxLength: 131072
+        html_body:
+          type: string
+          maxLength: 131072
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    NotificationTemplateRequest:
+      type: object
+      required: [key, name, subject, text_body]
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z][a-z0-9_.-]{0,63}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 998
+        text_body:
+          type: string
+          minLength: 1
+          maxLength: 131072
+        html_body:
+          type: string
+          maxLength: 131072
+    NotificationTemplateUpdateRequest:
+      type: object
+      required: [name, subject, text_body]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 998
+        text_body:
+          type: string
+          minLength: 1
+          maxLength: 131072
+        html_body:
+          type: string
+          maxLength: 131072
+    NotificationTemplateResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/NotificationTemplate"
+    NotificationTemplateList:
+      type: object
+      required: [templates]
+      properties:
+        templates:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationTemplate"
+    NotificationTemplateListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/NotificationTemplateList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    NotificationRule:
+      type: object
+      required: [id, name, event_name, template_key, enabled, recipients, version, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+        event_name:
+          type: string
+          maxLength: 128
+          pattern: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'
+        template_key:
+          type: string
+          pattern: '^[a-z][a-z0-9_.-]{0,63}$'
+        enabled:
+          type: boolean
+        recipients:
+          $ref: "#/components/schemas/NotificationRecipients"
+        reply_to_path:
+          type: string
+          maxLength: 256
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    NotificationRuleRequest:
+      type: object
+      required: [name, event_name, template_key, recipients]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        event_name:
+          type: string
+          maxLength: 128
+          pattern: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'
+        template_key:
+          type: string
+          pattern: '^[a-z][a-z0-9_.-]{0,63}$'
+        enabled:
+          type: boolean
+        recipients:
+          $ref: "#/components/schemas/NotificationRecipients"
+        reply_to_path:
+          type: string
+          maxLength: 256
+    NotificationRuleResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/NotificationRule"
+    NotificationRuleList:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationRule"
+    NotificationRuleListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/NotificationRuleList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    NotificationPreviewRequest:
+      type: object
+      properties:
+        data:
+          type: object
+          additionalProperties: true
+    NotificationPreviewResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [subject, text, html]
+          properties:
+            subject:
+              type: string
+            text:
+              type: string
+            html:
+              type: string
+    NotificationTestRequest:
+      type: object
+      required: [to]
+      properties:
+        to:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 254
+        data:
+          type: object
+          additionalProperties: true
+    NotificationTestResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [delivery_ids]
+          properties:
+            delivery_ids:
+              type: array
+              items:
+                type: string
+                format: uuid
+    NotificationDeliverySummary:
+      type: object
+      required:
+        - id
+        - rule_name
+        - event_name
+        - template_key
+        - template_version
+        - recipient
+        - status
+        - attempts
+        - max_attempts
+        - next_attempt_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        rule_id:
+          type: string
+          format: uuid
+          nullable: true
+        rule_name:
+          type: string
+        event_name:
+          type: string
+        template_key:
+          type: string
+        template_version:
+          type: integer
+          format: int64
+          minimum: 1
+        recipient:
+          type: string
+          format: email
+        recipient_name:
+          type: string
+        status:
+          type: string
+          enum: [pending, sending, sent, failed]
+        attempts:
+          type: integer
+          minimum: 0
+        max_attempts:
+          type: integer
+          minimum: 1
+        next_attempt_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+    NotificationDelivery:
+      allOf:
+        - $ref: "#/components/schemas/NotificationDeliverySummary"
+        - type: object
+          required: [subject, text, html]
+          properties:
+            reply_to:
+              type: string
+            subject:
+              type: string
+            text:
+              type: string
+            html:
+              type: string
+    NotificationDeliveryResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/NotificationDelivery"
+    NotificationDeliveryList:
+      type: object
+      required: [deliveries]
+      properties:
+        deliveries:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationDeliverySummary"
+    NotificationDeliveryListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/NotificationDeliveryList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
     DemoItem:
       type: object
       required: [id, name, created_at]

@@ -11,9 +11,9 @@
 - Один Go-модуль, один репозиторий. Модули — пакетные наборы внутри него.
 - Архитектура: модульный монолит + Clean Architecture + прагматичный CQRS.
 - Go 1.26+ (toolchain 1.26.12), PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
-- Текущее состояние: готовы Core, модули Auth, Access, Media и Forms, демо
-  `examples/company-site`. Следующий этап — Notifications и Content. Публичный
-  API модулей ещё не стабилизирован (`v0.x`).
+- Текущее состояние: готовы Core, модули Auth, Access, Media, Forms и
+  Notifications, демо `examples/company-site`. Следующий этап — Content.
+  Публичный API модулей ещё не стабилизирован (`v0.x`).
 
 Подробности: `README.md`, `core/docs/architecture/overview.md`,
 `core/docs/module-guidelines.md`, ADR в `core/docs/decisions/`.
@@ -44,6 +44,7 @@ make up / make down         # PostgreSQL через docker compose
 make migrate-up/down/status/version
 make media-cleanup          # очистка blob'ов и удалённых ассетов Media
 make forms-cleanup          # очистка спама и удалённых заявок Forms
+make notifications-cleanup  # очистка терминальных доставок Notifications
 ```
 
 Integration-тесты пропускаются, если не задан `TEST_DATABASE_URL`. Для локального

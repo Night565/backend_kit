@@ -71,6 +71,30 @@ forms:
       per_minute: 5
       burst: 5
 
+notifications:
+  enabled: false
+  from: "no-reply@example.com"
+  from_name: "Company Site"
+  max_body_bytes: 524288
+  retention: 720h
+  smtp:
+    host: ""
+    port: 587
+    tls: starttls
+    username: ""
+    password_env: NOTIFICATIONS_SMTP_PASSWORD
+    hello: localhost
+    timeout: 10s
+  worker:
+    disable: false
+    poll_interval: 5s
+    batch_size: 20
+    max_attempts: 8
+    lease: 2m
+    backoff_base: 30s
+    backoff_max: 6h
+    shutdown_timeout: 10s
+
 rate_limit:
   redis_addr: ""
   prefix: company-site

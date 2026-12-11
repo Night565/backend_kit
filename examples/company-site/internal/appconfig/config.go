@@ -89,6 +89,33 @@ type Config struct {
 		} `yaml:"rate_limit"`
 	} `yaml:"forms"`
 
+	Notifications struct {
+		Enabled      bool          `yaml:"enabled" env:"APP_NOTIFICATIONS_ENABLED"`
+		From         string        `yaml:"from" env:"APP_NOTIFICATIONS_FROM"`
+		FromName     string        `yaml:"from_name" env:"APP_NOTIFICATIONS_FROM_NAME"`
+		MaxBodyBytes int64         `yaml:"max_body_bytes" env:"APP_NOTIFICATIONS_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
+		Retention    time.Duration `yaml:"retention" env:"APP_NOTIFICATIONS_RETENTION" validate:"omitempty,gte=0"`
+		SMTP         struct {
+			Host        string        `yaml:"host" env:"APP_NOTIFICATIONS_SMTP_HOST"`
+			Port        int           `yaml:"port" env:"APP_NOTIFICATIONS_SMTP_PORT" validate:"omitempty,min=1,max=65535"`
+			TLS         string        `yaml:"tls" env:"APP_NOTIFICATIONS_SMTP_TLS" validate:"omitempty,oneof=none starttls tls"`
+			Username    string        `yaml:"username" env:"APP_NOTIFICATIONS_SMTP_USERNAME"`
+			PasswordEnv string        `yaml:"password_env" env:"APP_NOTIFICATIONS_SMTP_PASSWORD_ENV"`
+			Hello       string        `yaml:"hello" env:"APP_NOTIFICATIONS_SMTP_HELLO"`
+			Timeout     time.Duration `yaml:"timeout" env:"APP_NOTIFICATIONS_SMTP_TIMEOUT" validate:"omitempty,gt=0"`
+		} `yaml:"smtp"`
+		Worker struct {
+			Disable         bool          `yaml:"disable" env:"APP_NOTIFICATIONS_WORKER_DISABLE"`
+			PollInterval    time.Duration `yaml:"poll_interval" env:"APP_NOTIFICATIONS_WORKER_POLL_INTERVAL" validate:"omitempty,gt=0"`
+			BatchSize       int           `yaml:"batch_size" env:"APP_NOTIFICATIONS_WORKER_BATCH_SIZE" validate:"omitempty,gt=0"`
+			MaxAttempts     int           `yaml:"max_attempts" env:"APP_NOTIFICATIONS_WORKER_MAX_ATTEMPTS" validate:"omitempty,gte=0"`
+			Lease           time.Duration `yaml:"lease" env:"APP_NOTIFICATIONS_WORKER_LEASE" validate:"omitempty,gt=0"`
+			BackoffBase     time.Duration `yaml:"backoff_base" env:"APP_NOTIFICATIONS_WORKER_BACKOFF_BASE" validate:"omitempty,gt=0"`
+			BackoffMax      time.Duration `yaml:"backoff_max" env:"APP_NOTIFICATIONS_WORKER_BACKOFF_MAX" validate:"omitempty,gt=0"`
+			ShutdownTimeout time.Duration `yaml:"shutdown_timeout" env:"APP_NOTIFICATIONS_WORKER_SHUTDOWN_TIMEOUT" validate:"omitempty,gt=0"`
+		} `yaml:"worker"`
+	} `yaml:"notifications"`
+
 	RateLimit struct {
 		RedisAddr string  `yaml:"redis_addr" env:"APP_RATE_LIMIT_REDIS_ADDR"`
 		Prefix    string  `yaml:"prefix" env:"APP_RATE_LIMIT_PREFIX"`
@@ -108,6 +135,13 @@ func Load() (*Config, error) {
 
 func (c *Config) DSN() (coreconfig.Secret, error) {
 	return coreconfig.SecretFromEnv(c.Postgres.DSNEnv)
+}
+
+func (c *Config) SMTPPassword() (coreconfig.Secret, error) {
+	if c.Notifications.SMTP.Username == "" || c.Notifications.SMTP.PasswordEnv == "" {
+		return "", nil
+	}
+	return coreconfig.SecretFromEnv(c.Notifications.SMTP.PasswordEnv)
 }
 
 func configFile() string {

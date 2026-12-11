@@ -31,6 +31,27 @@ type changePasswordRequest struct {
 	NewPassword     string `json:"new_password" validate:"required,min=8,max=72"`
 }
 
+type forgotPasswordRequest struct {
+	Email string `json:"email" validate:"required,email,max=254"`
+}
+
+func (r *forgotPasswordRequest) Normalize() {
+	r.Email = strings.TrimSpace(r.Email)
+}
+
+type resetPasswordRequest struct {
+	Token       string `json:"token" validate:"required,max=512"`
+	NewPassword string `json:"new_password" validate:"required,min=8,max=72"`
+}
+
+func (r *resetPasswordRequest) Normalize() {
+	r.Token = strings.TrimSpace(r.Token)
+}
+
+type messageData struct {
+	Message string `json:"message"`
+}
+
 type userData struct {
 	User userResponse `json:"user"`
 }

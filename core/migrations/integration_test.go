@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/Night565/backend_kit/core/database"
@@ -101,6 +102,60 @@ func TestMigrationsLifecycle(t *testing.T) {
 	}
 	if exists {
 		t.Fatal("Down did not drop the target table")
+	}
+}
+
+func TestMigrationsAllowOutOfOrder(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	db, err := database.OpenSQL(dsn)
+	if err != nil {
+		t.Fatalf("open sql: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	ctx := context.Background()
+	historyTable := fmt.Sprintf("kit_goose_%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), "DROP TABLE IF EXISTS "+historyTable)
+		_, _ = db.ExecContext(context.Background(), "DROP TABLE IF EXISTS kit_order_test")
+	})
+	_, _ = db.ExecContext(ctx, "DROP TABLE IF EXISTS kit_order_test")
+
+	initial := fstest.MapFS{
+		"00001_init.sql":  &fstest.MapFile{Data: []byte("-- +goose Up\nSELECT 1;\n-- +goose Down\n")},
+		"00003_later.sql": &fstest.MapFile{Data: []byte("-- +goose Up\nSELECT 1;\n-- +goose Down\n")},
+	}
+	runner, err := migrations.NewMulti(db, []migrations.Source{
+		{Name: "app", FS: initial},
+	}, migrations.Config{TableName: historyTable}, logger.Nop())
+	if err != nil {
+		t.Fatalf("NewMulti: %v", err)
+	}
+	if _, err := runner.Up(ctx); err != nil {
+		t.Fatalf("initial Up: %v", err)
+	}
+
+	withMissing := fstest.MapFS{
+		"00001_init.sql":   &fstest.MapFile{Data: []byte("-- +goose Up\nSELECT 1;\n-- +goose Down\n")},
+		"00002_middle.sql": &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE kit_order_test (id int);\n-- +goose Down\nDROP TABLE kit_order_test;\n")},
+		"00003_later.sql":  &fstest.MapFile{Data: []byte("-- +goose Up\nSELECT 1;\n-- +goose Down\n")},
+	}
+	runner, err = migrations.NewMulti(db, []migrations.Source{
+		{Name: "app", FS: withMissing},
+	}, migrations.Config{TableName: historyTable}, logger.Nop())
+	if err != nil {
+		t.Fatalf("NewMulti with missing: %v", err)
+	}
+	applied, err := runner.Up(ctx)
+	if err != nil {
+		t.Fatalf("out-of-order Up: %v", err)
+	}
+	if len(applied) != 1 || applied[0].Version != 2 {
+		t.Fatalf("applied = %+v", applied)
 	}
 }
 

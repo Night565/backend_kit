@@ -85,6 +85,10 @@ func testModules(t *testing.T) httpapi.Modules {
 		CSRF:         auth.CSRFConfig{Disable: true},
 		RateLimit:    auth.RateLimitConfig{Disable: true},
 		MaxBodyBytes: 8192,
+		PasswordReset: auth.PasswordResetConfig{
+			Enabled:  true,
+			Notifier: contractNotifier{},
+		},
 	})
 	if err != nil {
 		t.Fatalf("auth.New: %v", err)
@@ -148,6 +152,12 @@ func testModules(t *testing.T) httpapi.Modules {
 type contractSender struct{}
 
 func (contractSender) Send(context.Context, notifications.Message) error { return nil }
+
+type contractNotifier struct{}
+
+func (contractNotifier) PasswordResetRequested(context.Context, auth.PasswordResetEvent) error {
+	return nil
+}
 
 func TestOpenAPISpecIsServed(t *testing.T) {
 	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, nil, nil, httpapi.Modules{})

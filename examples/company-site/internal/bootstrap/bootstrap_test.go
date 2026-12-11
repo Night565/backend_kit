@@ -6,10 +6,13 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Night565/backend_kit/core/clock"
 	"github.com/Night565/backend_kit/core/logger"
+	"github.com/Night565/backend_kit/modules/auth"
+	"github.com/Night565/backend_kit/modules/notifications"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
@@ -76,7 +79,7 @@ func TestNewAuthModule(t *testing.T) {
 	cfg.Auth.BcryptCost = 10
 	cfg.Auth.RateLimit.Disable = true
 
-	module, err := NewAuthModule(cfg, logger.Nop(), lazyPool(t), clock.NewFake(time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)))
+	module, err := NewAuthModule(cfg, logger.Nop(), lazyPool(t), clock.NewFake(time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)), nil)
 	if err != nil {
 		t.Fatalf("NewAuthModule: %v", err)
 	}
@@ -120,6 +123,70 @@ func TestNewNotificationsModuleEnabled(t *testing.T) {
 	}
 	if err := module.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
+	}
+}
+
+type fakeEnqueuer struct {
+	request notifications.EnqueueRequest
+}
+
+func (f *fakeEnqueuer) Enqueue(_ context.Context, request notifications.EnqueueRequest) ([]uuid.UUID, error) {
+	f.request = request
+	return []uuid.UUID{uuid.New()}, nil
+}
+
+func TestPasswordResetNotifier(t *testing.T) {
+	cfg := &appconfig.Config{}
+	cfg.Auth.PasswordReset.Enabled = true
+	cfg.Auth.PasswordReset.ResetURL = "https://example.com/reset?locale=ru"
+	cfg.Auth.PasswordReset.TemplateKey = ""
+
+	enqueuer := &fakeEnqueuer{}
+	notifier, err := newPasswordResetNotifier(cfg, enqueuer)
+	if err != nil {
+		t.Fatalf("newPasswordResetNotifier: %v", err)
+	}
+
+	event := auth.PasswordResetEvent{
+		UserID:    uuid.New(),
+		Email:     "user@example.com",
+		Token:     "reset-token",
+		ExpiresAt: time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC),
+	}
+	if err := notifier.PasswordResetRequested(context.Background(), event); err != nil {
+		t.Fatalf("PasswordResetRequested: %v", err)
+	}
+	if enqueuer.request.TemplateKey != defaultPasswordResetTemplate {
+		t.Fatalf("template key = %q", enqueuer.request.TemplateKey)
+	}
+	if enqueuer.request.EventName != "auth.password_reset.requested" {
+		t.Fatalf("event = %q", enqueuer.request.EventName)
+	}
+	if len(enqueuer.request.To) != 1 || enqueuer.request.To[0].Email != event.Email {
+		t.Fatalf("to = %+v", enqueuer.request.To)
+	}
+	link, _ := enqueuer.request.Data["reset_url"].(string)
+	if link != "https://example.com/reset?locale=ru&token=reset-token" {
+		t.Fatalf("reset_url = %q", link)
+	}
+}
+
+func TestPasswordResetNotifierValidation(t *testing.T) {
+	cfg := &appconfig.Config{}
+	cfg.Auth.PasswordReset.Enabled = true
+	if _, err := newPasswordResetNotifier(cfg, nil); err == nil {
+		t.Fatal("notifications module is required")
+	}
+
+	cfg.Auth.PasswordReset.ResetURL = "relative"
+	if _, err := newPasswordResetNotifier(cfg, &fakeEnqueuer{}); err == nil {
+		t.Fatal("absolute URL is required")
+	}
+
+	cfg.Auth.PasswordReset.Enabled = false
+	notifier, err := newPasswordResetNotifier(cfg, nil)
+	if err != nil || notifier != nil {
+		t.Fatalf("disabled notifier = %+v, %v", notifier, err)
 	}
 }
 

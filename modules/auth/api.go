@@ -30,6 +30,17 @@ type CreateUserInput struct {
 	Role     Role
 }
 
+type PasswordResetEvent struct {
+	UserID    uuid.UUID
+	Email     string
+	Token     string
+	ExpiresAt time.Time
+}
+
+type PasswordResetNotifier interface {
+	PasswordResetRequested(ctx context.Context, event PasswordResetEvent) error
+}
+
 func (m *Module) CreateUser(ctx context.Context, in CreateUserInput) (User, error) {
 	user, err := m.service.CreateUser(m.withLogger(ctx), application.CreateUserInput{
 		Email:    in.Email,

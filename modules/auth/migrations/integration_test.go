@@ -56,14 +56,14 @@ func TestMigrationsUpDown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Up() error = %v", err)
 	}
-	if len(applied) != 2 {
-		t.Fatalf("applied migrations = %d, want 2", len(applied))
+	if len(applied) != 3 {
+		t.Fatalf("applied migrations = %d, want 3", len(applied))
 	}
-	if got := countAuthTables(t, ctx, db, schema); got != 2 {
-		t.Fatalf("auth tables = %d, want 2", got)
+	if got := countAuthTables(t, ctx, db, schema); got != 3 {
+		t.Fatalf("auth tables = %d, want 3", got)
 	}
 
-	for i := 0; i < 2; i++ {
+	for i := 0; i < 3; i++ {
 		rolledBack, err := runner.Down(ctx)
 		if err != nil {
 			t.Fatalf("Down() error = %v", err)
@@ -84,7 +84,7 @@ func countAuthTables(t *testing.T, ctx context.Context, db *sql.DB, schema strin
 	err := db.QueryRowContext(ctx, `
 		SELECT count(*)
 		FROM information_schema.tables
-		WHERE table_schema = $1 AND table_name IN ('auth_users', 'auth_sessions')`, schema).Scan(&count)
+		WHERE table_schema = $1 AND table_name IN ('auth_users', 'auth_sessions', 'auth_password_resets')`, schema).Scan(&count)
 	if err != nil {
 		t.Fatalf("count auth tables: %v", err)
 	}

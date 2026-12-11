@@ -1,13 +1,14 @@
 # Модуль Auth
 
-Контракт модуля аутентификации. Источник решений — ADR 0008; при расхождении
-приоритет у ADR.
+Контракт модуля аутентификации. Источник решений — ADR 0008 и ADR 0024; при
+расхождении приоритет у ADR.
 
 ## Назначение
 
 Email- и пароль-аутентификация для клиентских сайтов: регистрация, вход, выход,
-текущий пользователь, смена пароля и управление сессиями. Модуль владеет
-таблицами `auth_users` и `auth_sessions` и не читает чужие таблицы.
+текущий пользователь, смена и сброс пароля, управление сессиями. Модуль владеет
+таблицами `auth_users`, `auth_sessions` и `auth_password_resets` и не читает
+чужие таблицы.
 
 ## Текущий объём
 
@@ -18,20 +19,22 @@ Email- и пароль-аутентификация для клиентских 
 - вход, выход, выход из всех сессий;
 - получение текущего пользователя;
 - смена пароля с отзывом остальных сессий;
+- сброс пароля по одноразовому токену с отзывом всех сессий;
 - список и отзыв собственных сессий;
 - роль `user|admin` как задел на авторизацию;
 - статус `active|disabled` и аудит действий аутентификации;
 - CSRF-защита unsafe-методов через `core/httpx`;
-- rate limiting для register, login и password change.
+- rate limiting для register, login, password change, forgot и reset;
+- очистка истёкших сессий и старых reset-токенов отдельной командой.
 
 Не входит:
 
 - управление статусом пользователя через HTTP;
 - хранение аудита: приложение подключает свой `Auditor`;
-- подтверждение email и сброс пароля;
+- подтверждение email;
 - OAuth и внешние провайдеры;
 - RBAC, разрешения и проверка ролей на эндпоинтах;
-- автоматическая очистка истёкших сессий и ограничение их числа.
+- ограничение числа сессий.
 
 ## Публичный API
 
@@ -39,17 +42,36 @@ Email- и пароль-аутентификация для клиентских 
 package auth
 
 type Config struct {
-    DB           *pgxpool.Pool
-    Logger       *slog.Logger
-    Clock        clock.Clock
-    Registration RegistrationMode
-    SessionTTL   time.Duration
-    IdleTTL      time.Duration
-    BcryptCost   int
-    Cookie       CookieConfig
-    CSRF         CSRFConfig
-    RateLimit    RateLimitConfig
-    MaxBodyBytes int64
+    DB            *pgxpool.Pool
+    Logger        *slog.Logger
+    Clock         clock.Clock
+    Registration  RegistrationMode
+    SessionTTL    time.Duration
+    IdleTTL       time.Duration
+    BcryptCost    int
+    Cookie        CookieConfig
+    CSRF          CSRFConfig
+    RateLimit     RateLimitConfig
+    MaxBodyBytes  int64
+    PasswordReset PasswordResetConfig
+}
+
+type PasswordResetConfig struct {
+    Enabled   bool
+    TTL       time.Duration
+    Retention time.Duration
+    Notifier  PasswordResetNotifier
+}
+
+type PasswordResetEvent struct {
+    UserID    uuid.UUID
+    Email     string
+    Token     string
+    ExpiresAt time.Time
+}
+
+type PasswordResetNotifier interface {
+    PasswordResetRequested(ctx context.Context, event PasswordResetEvent) error
 }
 
 type CookieConfig struct {
@@ -79,6 +101,8 @@ type RateLimitConfig struct {
     Register       RateLimitRule
     Login          RateLimitRule
     PasswordChange RateLimitRule
+    PasswordForgot RateLimitRule
+    PasswordReset  RateLimitRule
 }
 
 type RegistrationMode string
@@ -114,8 +138,16 @@ func (m *Module) Middleware(next http.Handler) http.Handler
 func (m *Module) RequireAuth(next http.Handler) http.Handler
 func (m *Module) AuthenticateToken(ctx context.Context, rawToken string) (Identity, error)
 func (m *Module) CreateUser(ctx context.Context, in CreateUserInput) (User, error)
+func (m *Module) Cleanup(ctx context.Context, opts CleanupOptions) (CleanupResult, error)
 func Migrations() fs.FS
+
+func Cleanup(ctx context.Context, cfg CleanupConfig, opts CleanupOptions) (CleanupResult, error)
 ```
+
+`PasswordReset.Enabled` выключает forgot/reset маршруты. При включении обязателен
+`Notifier`: Auth не импортирует Notifications, приложение передаёт адаптер,
+который ставит письмо в очередь. `Cleanup` удаляет старые reset-токены и
+истёкшие сессии.
 
 `New` проверяет обязательные зависимости. `CreateUser` использует те же правила,
 что публичная регистрация, но не создаёт сессию и может задать роль. Пустая роль
@@ -176,8 +208,14 @@ router.Group(func(r chi.Router) {
 | `RateLimit.Register` | нет | 3/мин, burst 3 | положительные значения |
 | `RateLimit.Login` | нет | 5/мин, burst 5 | положительные значения |
 | `RateLimit.PasswordChange` | нет | 3/мин, burst 3 | положительные значения |
+| `RateLimit.PasswordForgot` | нет | 3/мин, burst 3 | положительные значения |
+| `RateLimit.PasswordReset` | нет | 5/мин, burst 5 | положительные значения |
 | `RateLimit.Limiter` | нет | in-memory на процесс | для нескольких инстансов — Redis |
 | `MaxBodyBytes` | нет | `8192` | больше нуля |
+| `PasswordReset.Enabled` | нет | `false` | при `true` нужен `Notifier` |
+| `PasswordReset.TTL` | нет | `1h` | больше нуля, не больше `24h` |
+| `PasswordReset.Retention` | нет | `24h` | не отрицательное |
+| `PasswordReset.Notifier` | при `Enabled` | — | не `nil` |
 
 Модуль не читает конфигурацию приложения и не создаёт пул. Приложение передаёт
 только нужные поля.
@@ -193,9 +231,10 @@ router.Group(func(r chi.Router) {
 
 Все успешные ответы — `{"data": ...}`, ошибки — конверт `core/httpx`.
 
-Небезопасные методы проходят через `httpx.CSRF`; `register`, `login` и
-`password/change` — через `httpx.RateLimit` с `FailOpen: false`. Тело запроса
-ограничено 8 KiB, ответы отдаются с `Cache-Control: no-store`.
+Небезопасные методы проходят через `httpx.CSRF`; `register`, `login`,
+`password/change`, `password/forgot` и `password/reset` — через
+`httpx.RateLimit` с `FailOpen: false`. Тело запроса ограничено 8 KiB, ответы
+отдаются с `Cache-Control: no-store`.
 
 ### GET /api/v1/auth/csrf
 
@@ -284,6 +323,43 @@ Set-Cookie: auth_session=<token>; Path=/; HttpOnly; SameSite=Lax; Max-Age=259200
 `422` с деталью `current_password: mismatch`. Неверный текущий пароль — `422` с
 деталью `current_password: mismatch`.
 
+### POST /api/v1/auth/password/forgot
+
+Доступен только при `PasswordReset.Enabled`. Не требует сессии.
+
+```json
+{"email": "user@example.com"}
+```
+
+Ответ всегда `202 Accepted`, если email синтаксически валиден:
+
+```json
+{
+  "data": {
+    "message": "If the account exists, a password reset email has been sent"
+  }
+}
+```
+
+Существование аккаунта не раскрывается: для неизвестного email или
+отключённого пользователя письмо не создаётся, но ответ тот же. Предыдущие
+активные reset-токены пользователя инвалидируются. Ошибка отправки письма
+логируется, но не меняет ответ: токен уже сохранён, пользователь может
+запросить новое письмо.
+
+### POST /api/v1/auth/password/reset
+
+Доступен только при `PasswordReset.Enabled`. Не требует сессии.
+
+```json
+{"token": "single-use-token", "new_password": "new password"}
+```
+
+Успех — `204 No Content`, cookie текущей сессии очищается. Токен одноразовый,
+живёт `PasswordReset.TTL`, хранится в БД только как SHA-256. После успешного
+сброса все сессии пользователя отзываются. Неизвестный, использованный или
+истёкший токен — `400 invalid_request` с общим сообщением.
+
 ### GET /api/v1/auth/sessions
 
 Требует действующую сессию. Возвращает сессии пользователя, новые сверху:
@@ -318,7 +394,7 @@ cookie.
 
 | Код | HTTP | Когда |
 |---|---|---|
-| `invalid_request` | 400 | битый JSON или пустое тело |
+| `invalid_request` | 400 | битый JSON, пустое тело или недействительный reset-токен |
 | `validation_failed` | 422 | email, пароль или смена пароля не прошли проверку |
 | `unauthorized` | 401 | нет, просрочена или отозвана сессия; неверная пара email/пароль |
 | `forbidden` | 403 | публичная регистрация выключена; CSRF-токен отсутствует или неверен |
@@ -341,6 +417,8 @@ cookie.
   граница обусловлена bcrypt; NUL-байты запрещены.
 - `current_password`: обязателен; при смене пароля должен совпасть с текущим.
 - `new_password` не должен совпадать с `current_password`.
+- `token` для reset: обязателен, обрезается, не длиннее 512 символов; сырой
+  токен не логируется и не возвращается.
 - Детали ошибок содержат публичные имена полей (`email`, `password`,
   `current_password`, `new_password`) и код правила.
 
@@ -372,10 +450,25 @@ CREATE TABLE auth_sessions (
 
 CREATE INDEX auth_sessions_user_id_idx ON auth_sessions (user_id);
 CREATE INDEX auth_sessions_expires_at_idx ON auth_sessions (expires_at);
+
+CREATE TABLE auth_password_resets (
+    id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES auth_users (id) ON DELETE CASCADE,
+    token_hash bytea NOT NULL UNIQUE,
+    created_at timestamptz NOT NULL,
+    expires_at timestamptz NOT NULL,
+    used_at timestamptz
+);
+
+CREATE INDEX auth_password_resets_user_idx
+    ON auth_password_resets (user_id, created_at DESC);
+CREATE INDEX auth_password_resets_cleanup_idx
+    ON auth_password_resets (expires_at, used_at);
 ```
 
 Email хранится уже нормализованным; уникальный индекс по `lower(email)`
-защищает от гонок и старых данных.
+защищает от гонок и старых данных. `token_hash` имеет длину 32 байта; сырой
+токен в БД не попадает.
 
 ## Domain
 
@@ -393,6 +486,7 @@ Email хранится уже нормализованным; уникальны
 type Store interface {
     Users() UserRepository
     Sessions() SessionRepository
+    PasswordResets() PasswordResetRepository
     InTx(ctx context.Context, fn func(ctx context.Context, store Store) error) error
 }
 
@@ -410,6 +504,10 @@ type SessionTokens interface {
 
 type Auditor interface {
     Record(ctx context.Context, event AuditEvent)
+}
+
+type PasswordResetNotifier interface {
+    PasswordResetRequested(ctx context.Context, event PasswordResetEvent) error
 }
 ```
 
@@ -430,8 +528,11 @@ type Auditor interface {
 | `Logout` | нет | удаляет сессию по хэшу, отсутствие — не ошибка |
 | `LogoutAll` | нет | удаляет все сессии пользователя |
 | `ChangePassword` | да | compare-and-swap по старому хэшу и удаление всех сессий, кроме текущей; конкурентная смена — `409` |
+| `RequestPasswordReset` | да | инвалидирует старые токены, создаёт новый и вызывает `Notifier` после коммита; неизвестный email не раскрывается |
+| `ResetPassword` | да | блокирует токен, проверяет TTL и single-use, меняет хэш и отзывает все сессии |
 | `ListSessions` | нет | отдаёт активные сессии пользователя без токенов |
 | `RevokeSession` | нет | удаляет сессию, только если она принадлежит пользователю |
+| `Cleanup` | нет | удаляет старые reset-токены и истёкшие сессии батчами |
 
 `last_used_at` обновляется не чаще одного раза в минуту. Истёкшая или idle
 сессия считается отсутствующей и удаляется при чтении.
@@ -442,6 +543,10 @@ type Auditor interface {
   пересчитывается во время успешного входа.
 - Токен сессии — 32 случайных байта из `crypto/rand`, base64url без padding;
   в БД — SHA-256.
+- Reset-токен — тоже 32 случайных байта; в БД хранится только SHA-256, токен
+  одноразовый и живёт не больше 24 часов. Запрос сброса не раскрывает
+  существование email, а успешный сброс отзывает все сессии. `Notifier`
+  получает сырой токен и обязан не логировать его.
 - Идентификаторы — UUIDv7: время в старших битах, локальность вставок и никакой
   последовательности, которую можно предсказать.
 - Логин выполняет сравнение с фиктивным хэшем при отсутствии пользователя,
@@ -451,8 +556,9 @@ type Auditor interface {
   пустом `Domain` используется префикс `__Host-`. Токен не попадает в логи и JSON.
 - CSRF — double-submit: токен в отдельной cookie и заголовке
   `X-CSRF-Token`; unsafe-методы без совпадения получают `403`.
-- Rate limiting включён по умолчанию для register, login и password change,
-  `FailOpen: false`; для нескольких инстансов приложение подключает Redis limiter.
+- Rate limiting включён по умолчанию для register, login, password change,
+  forgot и reset, `FailOpen: false`; для нескольких инстансов приложение
+  подключает Redis limiter.
 - Аудит фиксирует действие, результат и причину отказа с user/session ID, IP и
   user agent; пароли, токены и email в события не попадают.
 - В контекст соседних модулей попадают только `UserID`, `SessionID` и `Role`;
@@ -468,6 +574,7 @@ type Auditor interface {
 
 - `01001_auth_users.sql`
 - `01002_auth_sessions.sql`
+- `01003_auth_password_resets.sql`
 
 Диапазон версий Auth — 1000–1999, чтобы модули не конфликтовали при объединении
 FS. `Migrations()` возвращает встроенный `fs.FS`; приложение объединяет источники
@@ -512,6 +619,16 @@ auth:
     login:
       per_minute: 5
       burst: 5
+    password_forgot:
+      per_minute: 3
+      burst: 3
+    password_reset:
+      per_minute: 5
+      burst: 5
+  password_reset:
+    enabled: true
+    ttl: 1h
+    retention: 24h
 ```
 
 ```go
@@ -525,8 +642,33 @@ authModule, err := auth.New(auth.Config{
     BcryptCost:   cfg.Auth.BcryptCost,
     Cookie:       auth.CookieConfig{Secure: cfg.Auth.Cookie.Secure, Domain: cfg.Auth.Cookie.Domain},
     MaxBodyBytes: cfg.Auth.MaxBodyBytes,
+    PasswordReset: auth.PasswordResetConfig{
+        Enabled:  true,
+        TTL:      time.Hour,
+        Notifier: passwordResetNotifier,
+    },
 })
 router.Mount("/api/v1/auth", authModule.Handler())
+```
+
+`passwordResetNotifier` — адаптер приложения; он превращает
+`auth.PasswordResetEvent` в письмо Notifications. Auth не импортирует
+Notifications и не знает URL фронтенда.
+
+Шаблон `auth.password_reset` создаётся через admin API Notifications. В данных
+доступны `email`, `token`, `expires_at`, `user_id` и готовая ссылка `reset_url`:
+
+```text
+{{ .reset_url }}
+```
+
+Без шаблона Auth продолжает работать: запрос сброса принимается, но ошибка
+постановки письма в очередь логируется.
+
+Очистка истёкших сессий и старых reset-токенов:
+
+```bash
+make auth-cleanup
 ```
 
 Админское создание пользователя в demo-приложении — отдельная CLI-команда,

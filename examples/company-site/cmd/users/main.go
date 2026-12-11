@@ -84,7 +84,8 @@ func run() error {
 	}
 	defer pool.Close()
 
-	module, err := bootstrap.NewAuthModule(cfg, log, pool, clock.New())
+	cfg.Auth.PasswordReset.Enabled = false
+	module, err := bootstrap.NewAuthModule(cfg, log, pool, clock.New(), nil)
 	if err != nil {
 		return err
 	}

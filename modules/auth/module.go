@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/Night565/backend_kit/core/clock"
 	"github.com/Night565/backend_kit/core/logger"
@@ -14,6 +15,7 @@ import (
 	"github.com/Night565/backend_kit/modules/auth/internal/adapters/postgres"
 	"github.com/Night565/backend_kit/modules/auth/internal/adapters/token"
 	"github.com/Night565/backend_kit/modules/auth/internal/application"
+	"github.com/Night565/backend_kit/modules/auth/internal/application/ports"
 )
 
 const (
@@ -28,10 +30,15 @@ const (
 	defaultLoginBurst              = 5
 	defaultPasswordChangePerMinute = 3
 	defaultPasswordChangeBurst     = 3
+	defaultPasswordForgotPerMinute = 3
+	defaultPasswordForgotBurst     = 3
+	defaultPasswordResetPerMinute  = 5
+	defaultPasswordResetBurst      = 5
 )
 
 type Module struct {
 	service *application.Service
+	cleaner *application.Cleaner
 	handler *httpapi.Handler
 	log     *slog.Logger
 }
@@ -85,6 +92,11 @@ func New(cfg Config) (*Module, error) {
 		return nil, err
 	}
 
+	passwordReset, err := normalizePasswordReset(cfg.PasswordReset)
+	if err != nil {
+		return nil, err
+	}
+
 	store, err := postgres.NewStore(cfg.DB)
 	if err != nil {
 		return nil, fmt.Errorf("auth: %w", err)
@@ -95,27 +107,42 @@ func New(cfg Config) (*Module, error) {
 	}
 
 	service, err := application.New(application.Config{
-		Store:            store,
-		Hasher:           hasher,
-		Tokens:           token.New(),
-		Clock:            cfg.Clock,
-		Auditor:          audit.New(cfg.Logger),
-		SessionTTL:       cfg.SessionTTL,
-		IdleTTL:          cfg.IdleTTL,
-		RegistrationOpen: openRegistration,
+		Store:                 store,
+		Hasher:                hasher,
+		Tokens:                token.New(),
+		Clock:                 cfg.Clock,
+		Logger:                cfg.Logger,
+		Auditor:               audit.New(cfg.Logger),
+		SessionTTL:            cfg.SessionTTL,
+		IdleTTL:               cfg.IdleTTL,
+		RegistrationOpen:      openRegistration,
+		PasswordResetEnabled:  passwordReset.Enabled,
+		PasswordResetTTL:      passwordReset.TTL,
+		PasswordResetNotifier: passwordReset.Notifier,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("auth: %w", err)
+	}
+
+	cleaner, err := application.NewCleaner(application.CleanupConfig{
+		Store:     store,
+		Clock:     cfg.Clock,
+		Logger:    cfg.Logger,
+		Retention: passwordReset.Retention,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("auth: %w", err)
 	}
 
 	handler, err := httpapi.New(httpapi.Config{
-		Service:      service,
-		Clock:        cfg.Clock,
-		Cookie:       cookie,
-		CSRF:         csrf,
-		RateLimit:    rateLimit,
-		SessionTTL:   cfg.SessionTTL,
-		MaxBodyBytes: cfg.MaxBodyBytes,
+		Service:              service,
+		Clock:                cfg.Clock,
+		Cookie:               cookie,
+		CSRF:                 csrf,
+		RateLimit:            rateLimit,
+		SessionTTL:           cfg.SessionTTL,
+		MaxBodyBytes:         cfg.MaxBodyBytes,
+		PasswordResetEnabled: passwordReset.Enabled,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("auth: %w", err)
@@ -123,6 +150,7 @@ func New(cfg Config) (*Module, error) {
 
 	return &Module{
 		service: service,
+		cleaner: cleaner,
 		handler: handler,
 		log:     cfg.Logger,
 	}, nil
@@ -130,6 +158,20 @@ func New(cfg Config) (*Module, error) {
 
 func (m *Module) Handler() http.Handler {
 	return m.handler
+}
+
+func (m *Module) Cleanup(ctx context.Context, opts CleanupOptions) (CleanupResult, error) {
+	result, err := m.cleaner.Run(ctx, application.CleanupOptions{
+		Batch:     opts.Batch,
+		Retention: opts.Retention,
+	})
+	if err != nil {
+		return CleanupResult{}, err
+	}
+	return CleanupResult{
+		PasswordResets: result.PasswordResets,
+		Sessions:       result.Sessions,
+	}, nil
 }
 
 func (m *Module) Middleware(next http.Handler) http.Handler {
@@ -200,6 +242,14 @@ func normalizeRateLimit(cfg RateLimitConfig) (httpapi.RateLimitConfig, error) {
 	if err != nil {
 		return httpapi.RateLimitConfig{}, fmt.Errorf("auth: password change rate limit: %w", err)
 	}
+	passwordForgot, err := normalizeRule(cfg.PasswordForgot, defaultPasswordForgotPerMinute, defaultPasswordForgotBurst)
+	if err != nil {
+		return httpapi.RateLimitConfig{}, fmt.Errorf("auth: password forgot rate limit: %w", err)
+	}
+	passwordReset, err := normalizeRule(cfg.PasswordReset, defaultPasswordResetPerMinute, defaultPasswordResetBurst)
+	if err != nil {
+		return httpapi.RateLimitConfig{}, fmt.Errorf("auth: password reset rate limit: %w", err)
+	}
 
 	return httpapi.RateLimitConfig{
 		Disable:        cfg.Disable,
@@ -207,7 +257,60 @@ func normalizeRateLimit(cfg RateLimitConfig) (httpapi.RateLimitConfig, error) {
 		Register:       register,
 		Login:          login,
 		PasswordChange: passwordChange,
+		PasswordForgot: passwordForgot,
+		PasswordReset:  passwordReset,
 	}, nil
+}
+
+type normalizedPasswordReset struct {
+	Enabled   bool
+	TTL       time.Duration
+	Retention time.Duration
+	Notifier  ports.PasswordResetNotifier
+}
+
+func normalizePasswordReset(cfg PasswordResetConfig) (normalizedPasswordReset, error) {
+	if cfg.TTL < 0 {
+		return normalizedPasswordReset{}, fmt.Errorf("auth: password reset TTL must not be negative")
+	}
+	if cfg.TTL == 0 {
+		cfg.TTL = application.DefaultPasswordResetTTL
+	}
+	if cfg.TTL > application.MaxPasswordResetTTL {
+		return normalizedPasswordReset{}, fmt.Errorf("auth: password reset TTL must not exceed %s", application.MaxPasswordResetTTL)
+	}
+	if cfg.Retention < 0 {
+		return normalizedPasswordReset{}, fmt.Errorf("auth: password reset retention must not be negative")
+	}
+	if cfg.Retention == 0 {
+		cfg.Retention = application.DefaultPasswordResetRetention
+	}
+	if cfg.Enabled && cfg.Notifier == nil {
+		return normalizedPasswordReset{}, fmt.Errorf("auth: password reset notifier is required")
+	}
+
+	result := normalizedPasswordReset{
+		Enabled:   cfg.Enabled,
+		TTL:       cfg.TTL,
+		Retention: cfg.Retention,
+	}
+	if cfg.Enabled {
+		result.Notifier = publicPasswordResetNotifier{notifier: cfg.Notifier}
+	}
+	return result, nil
+}
+
+type publicPasswordResetNotifier struct {
+	notifier PasswordResetNotifier
+}
+
+func (n publicPasswordResetNotifier) PasswordResetRequested(ctx context.Context, event ports.PasswordResetEvent) error {
+	return n.notifier.PasswordResetRequested(ctx, PasswordResetEvent{
+		UserID:    event.UserID,
+		Email:     event.Email,
+		Token:     event.Token,
+		ExpiresAt: event.ExpiresAt,
+	})
 }
 
 func normalizeRule(rule RateLimitRule, perMinute, burst int) (httpapi.RateLimitRule, error) {

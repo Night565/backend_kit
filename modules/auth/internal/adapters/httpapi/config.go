@@ -19,18 +19,21 @@ type Service interface {
 	Logout(context.Context, string) error
 	LogoutAll(context.Context, uuid.UUID) error
 	ChangePassword(context.Context, application.ChangePasswordInput) error
+	RequestPasswordReset(context.Context, application.RequestPasswordResetInput) error
+	ResetPassword(context.Context, application.ResetPasswordInput) error
 	ListSessions(context.Context, uuid.UUID, uuid.UUID) ([]application.SessionInfo, error)
 	RevokeSession(context.Context, uuid.UUID, uuid.UUID) error
 }
 
 type Config struct {
-	Service      Service
-	Clock        clock.Clock
-	Cookie       CookieConfig
-	CSRF         CSRFConfig
-	RateLimit    RateLimitConfig
-	SessionTTL   time.Duration
-	MaxBodyBytes int64
+	Service              Service
+	Clock                clock.Clock
+	Cookie               CookieConfig
+	CSRF                 CSRFConfig
+	RateLimit            RateLimitConfig
+	SessionTTL           time.Duration
+	MaxBodyBytes         int64
+	PasswordResetEnabled bool
 }
 
 type CookieConfig struct {
@@ -60,6 +63,8 @@ type RateLimitConfig struct {
 	Register       RateLimitRule
 	Login          RateLimitRule
 	PasswordChange RateLimitRule
+	PasswordForgot RateLimitRule
+	PasswordReset  RateLimitRule
 }
 
 var _ Service = (*application.Service)(nil)

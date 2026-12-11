@@ -35,6 +35,24 @@ func TestNewValidatesConfig(t *testing.T) {
 		{name: "negative csrf max age", mutate: func(cfg *Config) {
 			cfg.CSRF = CSRFConfig{MaxAge: -time.Second}
 		}},
+		{name: "negative password reset ttl", mutate: func(cfg *Config) {
+			cfg.PasswordReset = PasswordResetConfig{TTL: -time.Second}
+		}},
+		{name: "large password reset ttl", mutate: func(cfg *Config) {
+			cfg.PasswordReset = PasswordResetConfig{TTL: 25 * time.Hour}
+		}},
+		{name: "negative password reset retention", mutate: func(cfg *Config) {
+			cfg.PasswordReset = PasswordResetConfig{Retention: -time.Second}
+		}},
+		{name: "password reset without notifier", mutate: func(cfg *Config) {
+			cfg.PasswordReset = PasswordResetConfig{Enabled: true}
+		}},
+		{name: "negative password forgot rate limit", mutate: func(cfg *Config) {
+			cfg.RateLimit = RateLimitConfig{PasswordForgot: RateLimitRule{PerMinute: -1}}
+		}},
+		{name: "negative password reset rate limit", mutate: func(cfg *Config) {
+			cfg.RateLimit = RateLimitConfig{PasswordReset: RateLimitRule{PerMinute: -1}}
+		}},
 	}
 
 	for _, test := range tests {

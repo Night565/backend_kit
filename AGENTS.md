@@ -45,6 +45,7 @@ make migrate-up/down/status/version
 make media-cleanup          # очистка blob'ов и удалённых ассетов Media
 make forms-cleanup          # очистка спама и удалённых заявок Forms
 make notifications-cleanup  # очистка терминальных доставок Notifications
+make auth-cleanup           # очистка reset-токенов и истёкших сессий Auth
 ```
 
 Integration-тесты пропускаются, если не задан `TEST_DATABASE_URL`. Для локального
@@ -144,6 +145,9 @@ Domain. Compose root — в клиентском приложении, не в C
 - Runner использует PostgreSQL advisory lock; при параллельном деплое второй job
   ждёт и затем видит уже применённые миграции. `LockTimeout` по умолчанию 5
   минут, при долгих миграциях его увеличивают.
+- Out-of-order миграции разрешены: новый файл модуля может иметь версию ниже уже
+  применённых миграций другого модуля. Диапазоны и уникальность версий при этом
+  обязательны (ADR 0025).
 
 ## HTTP
 

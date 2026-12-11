@@ -101,7 +101,7 @@ JSON/YAML-сериализации и логировании значение з
 ## Следующие шаги
 
 1. Auth — реализован: domain, application, postgres/http adapters, миграции,
-   CSRF, rate limiting и тесты.
+   CSRF, rate limiting, password reset через Notifications и тесты.
 2. Access — реализован: фиксированные роли `admin`/`user`, permissions,
    admin-набор прав с ETag/If-Match, аудит и тесты.
 3. Media — реализован: изображения, варианты, локальное хранилище, выдача,

@@ -1,45 +1,59 @@
 package application
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/Night565/backend_kit/core/clock"
 	apperrors "github.com/Night565/backend_kit/core/errors"
+	"github.com/Night565/backend_kit/core/logger"
 	"github.com/Night565/backend_kit/modules/auth/internal/application/ports"
 	"github.com/Night565/backend_kit/modules/auth/internal/domain"
 )
 
 const (
-	DefaultSessionTTL = 30 * 24 * time.Hour
-	DefaultIdleTTL    = 7 * 24 * time.Hour
-	MinPasswordRunes  = 8
-	MaxPasswordBytes  = 72
+	DefaultSessionTTL             = 30 * 24 * time.Hour
+	DefaultIdleTTL                = 7 * 24 * time.Hour
+	DefaultPasswordResetTTL       = time.Hour
+	MaxPasswordResetTTL           = 24 * time.Hour
+	DefaultPasswordResetRetention = 24 * time.Hour
+	MinPasswordRunes              = 8
+	MaxPasswordBytes              = 72
 )
 
 type Config struct {
-	Store            ports.Store
-	Hasher           ports.PasswordHasher
-	Tokens           ports.SessionTokens
-	Clock            clock.Clock
-	Auditor          ports.Auditor
-	SessionTTL       time.Duration
-	IdleTTL          time.Duration
-	RegistrationOpen bool
+	Store                 ports.Store
+	Hasher                ports.PasswordHasher
+	Tokens                ports.SessionTokens
+	Clock                 clock.Clock
+	Logger                *slog.Logger
+	Auditor               ports.Auditor
+	SessionTTL            time.Duration
+	IdleTTL               time.Duration
+	RegistrationOpen      bool
+	PasswordResetEnabled  bool
+	PasswordResetTTL      time.Duration
+	PasswordResetNotifier ports.PasswordResetNotifier
 }
 
 type Service struct {
-	store            ports.Store
-	hasher           ports.PasswordHasher
-	tokens           ports.SessionTokens
-	clock            clock.Clock
-	auditor          ports.Auditor
-	sessionTTL       time.Duration
-	idleTTL          time.Duration
-	registrationOpen bool
-	dummyHash        string
+	store                 ports.Store
+	hasher                ports.PasswordHasher
+	tokens                ports.SessionTokens
+	clock                 clock.Clock
+	log                   *slog.Logger
+	auditor               ports.Auditor
+	sessionTTL            time.Duration
+	idleTTL               time.Duration
+	registrationOpen      bool
+	passwordResetEnabled  bool
+	passwordResetTTL      time.Duration
+	passwordResetNotifier ports.PasswordResetNotifier
+	dummyHash             string
 }
 
 type AuthResult struct {
@@ -70,6 +84,9 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Clock == nil {
 		cfg.Clock = clock.New()
 	}
+	if cfg.Logger == nil {
+		cfg.Logger = logger.Nop()
+	}
 	if cfg.Auditor == nil {
 		cfg.Auditor = ports.NoopAuditor{}
 	}
@@ -79,22 +96,42 @@ func New(cfg Config) (*Service, error) {
 	if cfg.IdleTTL <= 0 {
 		cfg.IdleTTL = DefaultIdleTTL
 	}
+	if cfg.PasswordResetTTL <= 0 {
+		cfg.PasswordResetTTL = DefaultPasswordResetTTL
+	}
+	if cfg.PasswordResetTTL > MaxPasswordResetTTL {
+		return nil, fmt.Errorf("auth: password reset TTL must not exceed %s", MaxPasswordResetTTL)
+	}
+	if cfg.PasswordResetEnabled && cfg.PasswordResetNotifier == nil {
+		return nil, fmt.Errorf("auth: password reset notifier is required")
+	}
 	dummyHash := cfg.Hasher.DummyHash()
 	if dummyHash == "" {
 		return nil, fmt.Errorf("auth: dummy password hash is required")
 	}
 
 	return &Service{
-		store:            cfg.Store,
-		hasher:           cfg.Hasher,
-		tokens:           cfg.Tokens,
-		clock:            cfg.Clock,
-		auditor:          cfg.Auditor,
-		sessionTTL:       cfg.SessionTTL,
-		idleTTL:          cfg.IdleTTL,
-		registrationOpen: cfg.RegistrationOpen,
-		dummyHash:        dummyHash,
+		store:                 cfg.Store,
+		hasher:                cfg.Hasher,
+		tokens:                cfg.Tokens,
+		clock:                 cfg.Clock,
+		log:                   cfg.Logger,
+		auditor:               cfg.Auditor,
+		sessionTTL:            cfg.SessionTTL,
+		idleTTL:               cfg.IdleTTL,
+		registrationOpen:      cfg.RegistrationOpen,
+		passwordResetEnabled:  cfg.PasswordResetEnabled,
+		passwordResetTTL:      cfg.PasswordResetTTL,
+		passwordResetNotifier: cfg.PasswordResetNotifier,
+		dummyHash:             dummyHash,
 	}, nil
+}
+
+func (s *Service) logger(ctx context.Context) *slog.Logger {
+	if log := logger.FromContext(ctx); log != nil && log != slog.Default() {
+		return log
+	}
+	return s.log
 }
 
 func (s *Service) newSession(userID uuid.UUID, userAgent, ip string, now time.Time) (domain.Session, string, error) {

@@ -62,11 +62,6 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	}
 	defer closeLimiter()
 
-	authModule, err := NewAuthModule(cfg, log, pool, clock.New())
-	if err != nil {
-		return fmt.Errorf("bootstrap: %w", err)
-	}
-
 	accessModule, err := NewAccessModule(cfg, log, pool, clock.New())
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
@@ -86,6 +81,16 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
+
+	passwordResetNotifier, err := newPasswordResetNotifier(cfg, notificationsModule)
+	if err != nil {
+		return fmt.Errorf("bootstrap: password reset: %w", err)
+	}
+	authModule, err := NewAuthModule(cfg, log, pool, clock.New(), passwordResetNotifier)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+
 	if notificationsModule != nil {
 		if err := notificationsModule.Start(ctx); err != nil {
 			return fmt.Errorf("bootstrap: start notifications: %w", err)

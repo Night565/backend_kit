@@ -11,9 +11,9 @@
 - Один Go-модуль, один репозиторий. Модули — пакетные наборы внутри него.
 - Архитектура: модульный монолит + Clean Architecture + прагматичный CQRS.
 - Go 1.26+ (toolchain 1.26.12), PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
-- Текущее состояние: готовы Core, модули Auth и Access, демо
-  `examples/company-site`. Следующий этап — Media. Публичный API модулей ещё не
-  стабилизирован (`v0.x`).
+- Текущее состояние: готовы Core, модули Auth, Access и Media, демо
+  `examples/company-site`. Следующий этап — Notifications и Forms. Публичный API
+  модулей ещё не стабилизирован (`v0.x`).
 
 Подробности: `README.md`, `docs/architecture/overview.md`,
 `docs/module-guidelines.md`, ADR в `docs/decisions/`.
@@ -42,6 +42,7 @@ make build                  # сборка всех пакетов
 make run                    # демо-приложение на :8080
 make up / make down         # PostgreSQL через docker compose
 make migrate-up/down/status/version
+make media-cleanup          # очистка blob'ов и удалённых ассетов Media
 ```
 
 Integration-тесты пропускаются, если не задан `TEST_DATABASE_URL`. Для локального
@@ -225,9 +226,9 @@ RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
   уязвимостей стандартной библиотеки (включая GO-2026-6859, исправленную только
   в Go 1.26.11); CI использует последний патч `1.26.x`.
   Поднимать `go`/`toolchain` без ADR нельзя.
-- Основные версии: pgx v5.9.2, chi v5.2.2, x/text v0.41.0, x/time v0.12.0,
-  redis/go-redis v9.14.0, prometheus/client_golang v1.23.2, OTel API v1.38.0,
-  goose v3.26.0.
+- Основные версии: pgx v5.9.2, chi v5.2.2, x/text v0.45.0, x/time v0.12.0,
+  x/image v0.49.0, redis/go-redis v9.14.0, prometheus/client_golang v1.23.2,
+  OTel API v1.38.0, goose v3.26.0.
 - `alicebob/miniredis` и `go.opentelemetry.io/otel/sdk` используются только в
   тестах; SDK и экспортёры не должны попадать в production-зависимости Core.
 - После изменения зависимостей запускай `go mod tidy`, `make check` и

@@ -13,6 +13,7 @@ type Config struct {
 		Name           string   `yaml:"name" env:"APP_NAME" validate:"required"`
 		Env            string   `yaml:"env" env:"APP_ENV" validate:"oneof=development production"`
 		HTTPAddr       string   `yaml:"http_addr" env:"APP_HTTP_ADDR" validate:"required"`
+		MaxBodyBytes   int64    `yaml:"max_body_bytes" env:"APP_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
 		TrustedProxies []string `yaml:"trusted_proxies"`
 	} `yaml:"app"`
 
@@ -54,6 +55,22 @@ type Config struct {
 		AllowedOrigins   []string `yaml:"allowed_origins"`
 		AllowCredentials bool     `yaml:"allow_credentials" env:"APP_CORS_ALLOW_CREDENTIALS"`
 	} `yaml:"cors"`
+
+	Media struct {
+		StorageDir     string        `yaml:"storage_dir" env:"APP_MEDIA_STORAGE_DIR" validate:"required"`
+		PublicBaseURL  string        `yaml:"public_base_url" env:"APP_MEDIA_PUBLIC_BASE_URL"`
+		MaxUploadBytes int64         `yaml:"max_upload_bytes" env:"APP_MEDIA_MAX_UPLOAD_BYTES" validate:"omitempty,gt=0"`
+		MaxPixels      int64         `yaml:"max_pixels" env:"APP_MEDIA_MAX_PIXELS" validate:"omitempty,gt=0"`
+		MaxConcurrent  int           `yaml:"max_concurrent" env:"APP_MEDIA_MAX_CONCURRENT" validate:"omitempty,gt=0"`
+		Retention      time.Duration `yaml:"retention" env:"APP_MEDIA_RETENTION" validate:"omitempty,gt=0"`
+		RateLimit      struct {
+			Disable bool `yaml:"disable" env:"APP_MEDIA_RATE_LIMIT_DISABLE"`
+			Upload  struct {
+				PerMinute int `yaml:"per_minute"`
+				Burst     int `yaml:"burst"`
+			} `yaml:"upload"`
+		} `yaml:"rate_limit"`
+	} `yaml:"media"`
 
 	RateLimit struct {
 		RedisAddr string  `yaml:"redis_addr" env:"APP_RATE_LIMIT_REDIS_ADDR"`

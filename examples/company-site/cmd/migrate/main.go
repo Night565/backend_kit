@@ -12,6 +12,7 @@ import (
 	kitmigrations "github.com/Night565/backend_kit/core/migrations"
 	"github.com/Night565/backend_kit/modules/access"
 	"github.com/Night565/backend_kit/modules/auth"
+	"github.com/Night565/backend_kit/modules/media"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 	demomigrations "github.com/Night565/backend_kit/examples/company-site/migrations"
@@ -64,6 +65,7 @@ func run() error {
 		{Name: "company-site", FS: demomigrations.FS},
 		{Name: "auth", FS: auth.Migrations()},
 		{Name: "access", FS: access.Migrations()},
+		{Name: "media", FS: media.Migrations()},
 	}, kitmigrations.Config{
 		Verbose: cfg.Log.Level == "debug",
 	}, log)

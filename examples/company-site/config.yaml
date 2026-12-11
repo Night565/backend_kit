@@ -2,6 +2,7 @@ app:
   name: company-site
   env: development
   http_addr: ":8080"
+  max_body_bytes: 17825792
   trusted_proxies: []
 
 postgres:
@@ -42,6 +43,19 @@ cors:
   allowed_origins:
     - http://localhost:3000
   allow_credentials: true
+
+media:
+  storage_dir: var/media
+  public_base_url: http://localhost:8080/api/v1/media
+  max_upload_bytes: 15728640
+  max_pixels: 24000000
+  max_concurrent: 2
+  retention: 168h
+  rate_limit:
+    disable: false
+    upload:
+      per_minute: 30
+      burst: 10
 
 rate_limit:
   redis_addr: ""

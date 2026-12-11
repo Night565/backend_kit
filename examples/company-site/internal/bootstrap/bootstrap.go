@@ -77,6 +77,11 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
+	contentModule, err := NewContentModule(cfg, log, pool, clock.New(), accessModule, bus)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+
 	notificationsModule, err := NewNotificationsModule(cfg, log, pool, clock.New(), accessModule, bus)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
@@ -108,6 +113,7 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		AccessHandler:  accessModule.Handler(),
 		MediaHandler:   mediaModule.Handler(),
 		FormsHandler:   formsModule.Handler(),
+		ContentHandler: contentModule.Handler(),
 	}
 	if notificationsModule != nil {
 		modules.NotificationsHandler = notificationsModule.Handler()

@@ -27,6 +27,7 @@ type Modules struct {
 	AccessHandler        http.Handler
 	MediaHandler         http.Handler
 	FormsHandler         http.Handler
+	ContentHandler       http.Handler
 	NotificationsHandler http.Handler
 }
 
@@ -109,6 +110,9 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	}
 	if modules.FormsHandler != nil {
 		router.Mount("/api/v1/forms", modules.FormsHandler)
+	}
+	if modules.ContentHandler != nil {
+		router.Mount("/api/v1/content", modules.ContentHandler)
 	}
 	if modules.NotificationsHandler != nil {
 		router.Mount("/api/v1/notifications", modules.NotificationsHandler)

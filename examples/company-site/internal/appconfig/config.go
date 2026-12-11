@@ -98,6 +98,13 @@ type Config struct {
 		} `yaml:"rate_limit"`
 	} `yaml:"forms"`
 
+	Content struct {
+		MaxBodyBytes      int64         `yaml:"max_body_bytes" env:"APP_CONTENT_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
+		MaxContentBytes   int           `yaml:"max_content_bytes" env:"APP_CONTENT_MAX_CONTENT_BYTES" validate:"omitempty,gt=0"`
+		RevisionsPerEntry int           `yaml:"revisions_per_entry" env:"APP_CONTENT_REVISIONS_PER_ENTRY" validate:"omitempty,gt=0"`
+		ArchivedRetention time.Duration `yaml:"archived_retention" env:"APP_CONTENT_ARCHIVED_RETENTION" validate:"omitempty,gte=0"`
+	} `yaml:"content"`
+
 	Notifications struct {
 		Enabled      bool          `yaml:"enabled" env:"APP_NOTIFICATIONS_ENABLED"`
 		From         string        `yaml:"from" env:"APP_NOTIFICATIONS_FROM"`

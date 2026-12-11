@@ -83,6 +83,12 @@ forms:
       per_minute: 5
       burst: 5
 
+content:
+  max_body_bytes: 524288
+  max_content_bytes: 262144
+  revisions_per_entry: 50
+  archived_retention: 0s
+
 notifications:
   enabled: false
   from: "no-reply@example.com"

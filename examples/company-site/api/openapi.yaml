@@ -6,8 +6,9 @@ info:
     Demo API of the Studio Backend Kit. The example shows the shared response
     envelope, the error contract, health endpoints, Prometheus metrics and the
     Auth module (cookies, CSRF, sessions, password reset), Access permissions,
-    Media image uploads, Forms submissions and Notifications email delivery. Idempotency is
-    demonstrated by the demo but is not part of the Auth API.
+    Media image uploads, Forms submissions, Content pages and articles, and
+    Notifications email delivery. Idempotency is demonstrated by the demo but is
+    not part of the Auth API.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -24,6 +25,8 @@ tags:
     description: Image upload, metadata and delivery
   - name: forms
     description: Dynamic website forms and submitted entries
+  - name: content
+    description: Pages, articles, revisions and publishing
   - name: notifications
     description: Email templates, notification rules and the delivery queue
 paths:
@@ -1724,6 +1727,920 @@ paths:
             application/yaml:
               schema:
                 type: string
+  /api/v1/content/public/pages:
+    get:
+      tags: [content]
+      operationId: contentPublicListPages
+      summary: List published content pages
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: Published content list
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPublishedListResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/content/public/pages/{slug}:
+    get:
+      tags: [content]
+      operationId: contentPublicGetPage
+      summary: Read a published content page
+      parameters:
+        - $ref: "#/components/parameters/ContentSlug"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Published content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPublishedEntryResponse"
+        "304":
+          description: The client cache is still valid
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/content/public/articles:
+    get:
+      tags: [content]
+      operationId: contentPublicListArticles
+      summary: List published content articles
+      parameters:
+        - $ref: "#/components/parameters/ContentTag"
+        - $ref: "#/components/parameters/ContentFeatured"
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: Published content list
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPublishedListResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/content/public/articles/{slug}:
+    get:
+      tags: [content]
+      operationId: contentPublicGetArticle
+      summary: Read a published content article
+      parameters:
+        - $ref: "#/components/parameters/ContentSlug"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Published content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPublishedEntryResponse"
+        "304":
+          description: The client cache is still valid
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/content/pages:
+    get:
+      tags: [content]
+      operationId: contentListPages
+      summary: List content pages
+      description: Requires content.page.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/ContentStatus"
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: Content entry list
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    post:
+      tags: [content]
+      operationId: contentCreatePage
+      summary: Create a content page
+      description: Requires content.page.manage. The entry is always created as a draft.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentEntryRequest"
+      responses:
+        "201":
+          description: Created content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/v1/content/pages/{entryID}:
+    get:
+      tags: [content]
+      operationId: contentGetPage
+      summary: Read a content page
+      description: Requires content.page.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Content entry with the editable draft
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [content]
+      operationId: contentUpdatePage
+      summary: Update a content page draft
+      description: Requires content.page.manage and If-Match. Published entries keep their live snapshot until republished.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentEntryRequest"
+      responses:
+        "200":
+          description: Updated content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    delete:
+      tags: [content]
+      operationId: contentArchivePage
+      summary: Archive a content page
+      description: Requires content.page.manage and If-Match. The entry is archived, not physically deleted.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Entry archived
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+  /api/v1/content/pages/{entryID}/publish:
+    post:
+      tags: [content]
+      operationId: contentPublishPage
+      summary: Publish a content page
+      description: Requires content.page.manage and If-Match. A future published_at schedules the publication.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentPublishRequest"
+      responses:
+        "200":
+          description: Published or scheduled content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/v1/content/pages/{entryID}/unpublish:
+    post:
+      tags: [content]
+      operationId: contentUnpublishPage
+      summary: Unpublish a content page
+      description: Requires content.page.manage and If-Match. The draft is kept and revisions remain available.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Unpublished content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+  /api/v1/content/pages/{entryID}/unarchive:
+    post:
+      tags: [content]
+      operationId: contentUnarchivePage
+      summary: Restore a content page from the archive
+      description: Requires content.page.manage and If-Match. The entry returns to draft.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Unarchived content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+  /api/v1/content/pages/{entryID}/revisions:
+    get:
+      tags: [content]
+      operationId: contentListPageRevisions
+      summary: List published revisions
+      description: Requires content.page.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: Revision list
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentRevisionListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/v1/content/pages/{entryID}/revisions/{revisionID}:
+    get:
+      tags: [content]
+      operationId: contentGetPageRevision
+      summary: Read a published revision
+      description: Requires content.page.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/RevisionID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Revision snapshot
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentRevisionResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/content/pages/{entryID}/revisions/{revisionID}/restore:
+    post:
+      tags: [content]
+      operationId: contentRestorePageRevision
+      summary: Restore a revision into the draft
+      description: Requires content.page.manage and If-Match. The live publication is unchanged until the next publish.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/RevisionID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Content entry with the restored draft
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/v1/content/articles:
+    get:
+      tags: [content]
+      operationId: contentListArticles
+      summary: List content articles
+      description: Requires content.article.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/ContentStatus"
+        - $ref: "#/components/parameters/ContentTag"
+        - $ref: "#/components/parameters/ContentFeatured"
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: Content entry list
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    post:
+      tags: [content]
+      operationId: contentCreateArticle
+      summary: Create a content article
+      description: Requires content.article.manage. The entry is always created as a draft.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentEntryRequest"
+      responses:
+        "201":
+          description: Created content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/v1/content/articles/{entryID}:
+    get:
+      tags: [content]
+      operationId: contentGetArticle
+      summary: Read a content article
+      description: Requires content.article.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Content entry with the editable draft
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [content]
+      operationId: contentUpdateArticle
+      summary: Update a content article draft
+      description: Requires content.article.manage and If-Match. Published entries keep their live snapshot until republished.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentEntryRequest"
+      responses:
+        "200":
+          description: Updated content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    delete:
+      tags: [content]
+      operationId: contentArchiveArticle
+      summary: Archive a content article
+      description: Requires content.article.manage and If-Match. The entry is archived, not physically deleted.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Entry archived
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+  /api/v1/content/articles/{entryID}/publish:
+    post:
+      tags: [content]
+      operationId: contentPublishArticle
+      summary: Publish a content article
+      description: Requires content.article.manage and If-Match. A future published_at schedules the publication.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentPublishRequest"
+      responses:
+        "200":
+          description: Published or scheduled content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/v1/content/articles/{entryID}/unpublish:
+    post:
+      tags: [content]
+      operationId: contentUnpublishArticle
+      summary: Unpublish a content article
+      description: Requires content.article.manage and If-Match. The draft is kept and revisions remain available.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Unpublished content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+  /api/v1/content/articles/{entryID}/unarchive:
+    post:
+      tags: [content]
+      operationId: contentUnarchiveArticle
+      summary: Restore a content article from the archive
+      description: Requires content.article.manage and If-Match. The entry returns to draft.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Unarchived content entry
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+  /api/v1/content/articles/{entryID}/revisions:
+    get:
+      tags: [content]
+      operationId: contentListArticleRevisions
+      summary: List published revisions
+      description: Requires content.article.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: Revision list
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentRevisionListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/v1/content/articles/{entryID}/revisions/{revisionID}:
+    get:
+      tags: [content]
+      operationId: contentGetArticleRevision
+      summary: Read a published revision
+      description: Requires content.article.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/RevisionID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Revision snapshot
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentRevisionResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/content/articles/{entryID}/revisions/{revisionID}/restore:
+    post:
+      tags: [content]
+      operationId: contentRestoreArticleRevision
+      summary: Restore a revision into the draft
+      description: Requires content.article.manage and If-Match. The live publication is unchanged until the next publish.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/EntryID"
+        - $ref: "#/components/parameters/RevisionID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Content entry with the restored draft
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentEntryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
 components:
   headers:
     XRequestId:
@@ -1847,6 +2764,49 @@ components:
       in: query
       schema:
         type: string
+    EntryID:
+      name: entryID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RevisionID:
+      name: revisionID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ContentSlug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$'
+        example: about
+    ContentStatus:
+      name: status
+      in: query
+      description: Filters by effective status. Without the parameter archived entries are excluded.
+      schema:
+        type: string
+        enum: [draft, scheduled, published, archived]
+    ContentTag:
+      name: tag
+      in: query
+      description: Only for articles.
+      schema:
+        type: string
+        pattern: '^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$'
+        example: news
+    ContentFeatured:
+      name: featured
+      in: query
+      description: Only for articles.
+      schema:
+        type: boolean
   schemas:
     AuthCredentials:
       type: object
@@ -2882,6 +3842,367 @@ components:
       properties:
         error:
           $ref: "#/components/schemas/Error"
+    ContentImage:
+      type: object
+      required: [asset_id]
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        alt:
+          type: string
+          maxLength: 300
+        caption:
+          type: string
+          maxLength: 500
+    ContentBlock:
+      type: object
+      description: |
+        Typed content block. text, title, label and items are plain text and
+        must be escaped by the client. asset_id refers to the Media module and
+        is not validated by Content.
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [heading, paragraph, image, gallery, quote, list, cta]
+        text:
+          type: string
+        level:
+          type: integer
+          minimum: 2
+          maximum: 6
+          default: 2
+        asset_id:
+          type: string
+          format: uuid
+        alt:
+          type: string
+          maxLength: 300
+        caption:
+          type: string
+          maxLength: 500
+        link_url:
+          type: string
+          maxLength: 2048
+        images:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ContentImage"
+        ordered:
+          type: boolean
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 1000
+        attribution:
+          type: string
+          maxLength: 200
+        title:
+          type: string
+          maxLength: 200
+        label:
+          type: string
+          maxLength: 100
+        url:
+          type: string
+          maxLength: 2048
+    ContentSEO:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 500
+        canonical_url:
+          type: string
+          maxLength: 2048
+          format: uri
+        og_asset_id:
+          type: string
+          format: uuid
+        noindex:
+          type: boolean
+    ContentEntrySummary:
+      type: object
+      required: [id, type, slug, title, excerpt, status, version, tags, featured, updated_at, has_unpublished_changes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [page, article]
+        slug:
+          type: string
+          pattern: '^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$'
+        title:
+          type: string
+          maxLength: 200
+        excerpt:
+          type: string
+          maxLength: 500
+        status:
+          type: string
+          enum: [draft, scheduled, published, archived]
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        cover_asset_id:
+          type: string
+          format: uuid
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        featured:
+          type: boolean
+        published_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        has_unpublished_changes:
+          type: boolean
+    ContentPublishedInfo:
+      type: object
+      required: [revision_id, published_at]
+      properties:
+        revision_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        slug:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    ContentEntry:
+      allOf:
+        - $ref: "#/components/schemas/ContentEntrySummary"
+        - type: object
+          required: [blocks, seo, created_at]
+          properties:
+            blocks:
+              type: array
+              maxItems: 200
+              items:
+                $ref: "#/components/schemas/ContentBlock"
+            seo:
+              $ref: "#/components/schemas/ContentSEO"
+            published:
+              $ref: "#/components/schemas/ContentPublishedInfo"
+            created_at:
+              type: string
+              format: date-time
+            archived_at:
+              type: string
+              format: date-time
+    ContentEntryRequest:
+      type: object
+      required: [slug, title]
+      properties:
+        slug:
+          type: string
+          pattern: '^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$'
+        title:
+          type: string
+          maxLength: 200
+        excerpt:
+          type: string
+          maxLength: 500
+        blocks:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/ContentBlock"
+        seo:
+          $ref: "#/components/schemas/ContentSEO"
+        cover_asset_id:
+          type: string
+          format: uuid
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        featured:
+          type: boolean
+      description: |
+        tags, cover_asset_id and featured are allowed only for articles. A page
+        request that sets them fails validation.
+    ContentPublishedEntrySummary:
+      type: object
+      required: [id, type, slug, title, excerpt, seo, tags, featured, published_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [page, article]
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: string
+        seo:
+          $ref: "#/components/schemas/ContentSEO"
+        cover_asset_id:
+          type: string
+          format: uuid
+        tags:
+          type: array
+          items:
+            type: string
+        featured:
+          type: boolean
+        published_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ContentPublishedEntry:
+      allOf:
+        - $ref: "#/components/schemas/ContentPublishedEntrySummary"
+        - type: object
+          required: [blocks]
+          properties:
+            blocks:
+              type: array
+              items:
+                $ref: "#/components/schemas/ContentBlock"
+    ContentRevisionSummary:
+      type: object
+      required: [id, entry_id, revision, slug, title, excerpt, tags, featured, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        entry_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: string
+        cover_asset_id:
+          type: string
+          format: uuid
+        tags:
+          type: array
+          items:
+            type: string
+        featured:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    ContentRevision:
+      allOf:
+        - $ref: "#/components/schemas/ContentRevisionSummary"
+        - type: object
+          required: [blocks, seo]
+          properties:
+            blocks:
+              type: array
+              items:
+                $ref: "#/components/schemas/ContentBlock"
+            seo:
+              $ref: "#/components/schemas/ContentSEO"
+    ContentPublishRequest:
+      type: object
+      properties:
+        published_at:
+          type: string
+          format: date-time
+          description: A future value schedules publication.
+    ContentEntryList:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentEntrySummary"
+    ContentPublishedList:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentPublishedEntrySummary"
+    ContentRevisionList:
+      type: object
+      required: [revisions]
+      properties:
+        revisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentRevisionSummary"
+    ContentEntryResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/ContentEntry"
+    ContentPublishedEntryResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/ContentPublishedEntry"
+    ContentRevisionResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/ContentRevision"
+    ContentEntryListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/ContentEntryList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    ContentPublishedListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/ContentPublishedList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    ContentRevisionListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/ContentRevisionList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
   responses:
     BadRequest:
       description: Malformed request

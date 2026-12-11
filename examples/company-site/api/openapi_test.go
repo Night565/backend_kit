@@ -38,6 +38,8 @@ func TestSpecIsValid(t *testing.T) {
 		"/health/ready",
 		"/metrics",
 		"/openapi.yaml",
+		"/api/v1/content/public/pages/{slug}",
+		"/api/v1/content/pages/{entryID}",
 	} {
 		if doc.Paths.Find(path) == nil {
 			t.Errorf("path %s is not documented", path)

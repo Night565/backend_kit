@@ -40,6 +40,12 @@ type Image struct {
 	Position int       `json:"position"`
 }
 
+type CategorySummary struct {
+	ID    uuid.UUID
+	Slug  string
+	Title string
+}
+
 type Variant struct {
 	ID              uuid.UUID
 	ProductID       uuid.UUID
@@ -89,6 +95,7 @@ type Product struct {
 	Images           []Image
 	Variants         []Variant
 	CategoryIDs      []uuid.UUID
+	Categories       []CategorySummary
 }
 
 type ProductDraft struct {
@@ -716,6 +723,27 @@ func validateVariantCombinations(variants []Variant) error {
 		seen[key] = struct{}{}
 	}
 	return nil
+}
+
+func ValidateActiveVariants(options []ProductOption, variants []Variant) error {
+	active := make([]Variant, 0, len(variants))
+	for _, variant := range variants {
+		if variant.ArchivedAt == nil {
+			active = append(active, variant)
+		}
+	}
+	optionSet := optionValueSet(options)
+	for index, variant := range active {
+		if _, err := normalizeVariantOptionValues(
+			variant.OptionValues,
+			options,
+			optionSet,
+			fmt.Sprintf("variants.%d.option_values", index),
+		); err != nil {
+			return err
+		}
+	}
+	return validateVariantCombinations(active)
 }
 
 func validCurrency(value string) bool {

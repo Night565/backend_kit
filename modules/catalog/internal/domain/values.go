@@ -34,6 +34,17 @@ func NormalizeSKU(raw, field string) (string, error) {
 	return value, nil
 }
 
+func NormalizeCurrency(raw string) (string, error) {
+	value := strings.ToUpper(strings.TrimSpace(raw))
+	if value == "" {
+		value = DefaultCurrency
+	}
+	if !validCurrency(value) {
+		return "", &FieldError{Field: "currency", Code: "invalid"}
+	}
+	return value, nil
+}
+
 func normalizeOptionalUUID(value *uuid.UUID, field string) (*uuid.UUID, error) {
 	if value == nil {
 		return nil, nil

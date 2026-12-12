@@ -1,5 +1,5 @@
 -- +goose Up
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
 
 CREATE TABLE catalog_products (
     id uuid PRIMARY KEY,
@@ -11,6 +11,7 @@ CREATE TABLE catalog_products (
     currency text NOT NULL,
     featured boolean NOT NULL DEFAULT false,
     attributes jsonb NOT NULL DEFAULT '{}'::jsonb,
+    options jsonb NOT NULL DEFAULT '[]'::jsonb,
     seo jsonb NOT NULL DEFAULT '{}'::jsonb,
     price_from_amount bigint NULL,
     price_to_amount bigint NULL,
@@ -27,6 +28,7 @@ CREATE TABLE catalog_products (
     CONSTRAINT catalog_products_status_check CHECK (status IN ('draft', 'published', 'archived')),
     CONSTRAINT catalog_products_currency_check CHECK (currency ~ '^[A-Z]{3}$'),
     CONSTRAINT catalog_products_attributes_check CHECK (jsonb_typeof(attributes) = 'object'),
+    CONSTRAINT catalog_products_options_check CHECK (jsonb_typeof(options) = 'array'),
     CONSTRAINT catalog_products_seo_check CHECK (jsonb_typeof(seo) = 'object'),
     CONSTRAINT catalog_products_price_from_check CHECK (price_from_amount IS NULL OR price_from_amount >= 0),
     CONSTRAINT catalog_products_price_to_check CHECK (price_to_amount IS NULL OR price_to_amount >= 0),
@@ -59,4 +61,3 @@ CREATE INDEX catalog_products_featured_idx ON catalog_products (featured)
 
 -- +goose Down
 DROP TABLE IF EXISTS catalog_products;
-DROP EXTENSION IF EXISTS pg_trgm;

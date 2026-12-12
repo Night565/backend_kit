@@ -145,7 +145,7 @@ func dsnWithSearchPath(dsn, schema string) (string, error) {
 		return "", err
 	}
 	query := parsed.Query()
-	query.Set("search_path", schema)
+	query.Set("search_path", schema+",public")
 	parsed.RawQuery = query.Encode()
 	return parsed.String(), nil
 }

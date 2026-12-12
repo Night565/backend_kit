@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Night565/backend_kit/modules/catalog/internal/application/ports"
 	"github.com/Night565/backend_kit/modules/catalog/internal/domain"
 )
 
@@ -17,13 +18,21 @@ const (
 )
 
 const (
-	EventProductPublished   = "catalog.product.published"
-	EventProductUnpublished = "catalog.product.unpublished"
-	EventProductUpdated     = "catalog.product.updated"
-	EventProductSlugChanged = "catalog.product.slug_changed"
+	EventProductPublished   = ports.EventProductPublished
+	EventProductScheduled   = ports.EventProductScheduled
+	EventProductUnpublished = ports.EventProductUnpublished
+	EventProductUpdated     = ports.EventProductUpdated
+	EventProductSlugChanged = ports.EventProductSlugChanged
 
-	EventCategorySlugChanged = "catalog.category.slug_changed"
+	EventCategorySlugChanged = ports.EventCategorySlugChanged
 )
+
+type ProductPublishedEvent = ports.ProductPublishedEvent
+type ProductScheduledEvent = ports.ProductScheduledEvent
+type ProductUnpublishedEvent = ports.ProductUnpublishedEvent
+type ProductUpdatedEvent = ports.ProductUpdatedEvent
+type ProductSlugChangedEvent = ports.ProductSlugChangedEvent
+type CategorySlugChangedEvent = ports.CategorySlugChangedEvent
 
 const (
 	SitemapKindProduct  = "product"

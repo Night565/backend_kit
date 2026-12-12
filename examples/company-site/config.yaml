@@ -89,6 +89,15 @@ content:
   revisions_per_entry: 50
   archived_retention: 0s
 
+catalog:
+  max_body_bytes: 1048576
+  currency: RUB
+  max_variants_per_product: 200
+  max_images_per_product: 20
+  max_attributes_bytes: 16384
+  max_category_depth: 8
+  archived_retention: 0s
+
 seo:
   site_url: "http://localhost:3000"
   max_body_bytes: 65536
@@ -104,6 +113,9 @@ seo:
     content:
       page_prefix: "/"
       article_prefix: "/news/"
+    catalog:
+      product_prefix: "/catalog/"
+      category_prefix: "/catalog/c/"
   robots:
     disallow_all: false
     user_agent: "*"

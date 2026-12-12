@@ -5597,6 +5597,10 @@ components:
         position:
           type: integer
           minimum: 0
+        archived_at:
+          type: string
+          format: date-time
+          nullable: true
     CatalogVariantInput:
       type: object
       required: [sku, option_values, price_amount]

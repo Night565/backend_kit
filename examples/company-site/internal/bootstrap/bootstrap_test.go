@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Night565/backend_kit/core/clock"
+	"github.com/Night565/backend_kit/core/events"
 	"github.com/Night565/backend_kit/core/logger"
 	"github.com/Night565/backend_kit/modules/auth"
 	"github.com/Night565/backend_kit/modules/notifications"
@@ -73,13 +74,44 @@ func TestNewRateLimiterRedis(t *testing.T) {
 	}
 }
 
+func TestLimiterProviderSharesRedisBackend(t *testing.T) {
+	server := miniredis.RunT(t)
+
+	cfg := &appconfig.Config{}
+	cfg.RateLimit.RedisAddr = server.Addr()
+	cfg.RateLimit.Prefix = "test"
+
+	provider, err := newLimiterProvider(cfg)
+	if err != nil {
+		t.Fatalf("newLimiterProvider: %v", err)
+	}
+	defer provider.Close()
+
+	first, err := provider.Module("auth", 1, 1)
+	if err != nil {
+		t.Fatalf("first limiter: %v", err)
+	}
+	second, err := provider.Module("auth", 1, 1)
+	if err != nil {
+		t.Fatalf("second limiter: %v", err)
+	}
+
+	ctx := context.Background()
+	if allowed, _, err := first.Allow(ctx, "client"); err != nil || !allowed {
+		t.Fatalf("first Allow = %v, %v", allowed, err)
+	}
+	if allowed, _, err := second.Allow(ctx, "client"); err != nil || allowed {
+		t.Fatalf("second Allow = %v, %v, want shared budget to reject", allowed, err)
+	}
+}
+
 func TestNewAuthModule(t *testing.T) {
 	cfg := &appconfig.Config{}
 	cfg.Auth.Registration = "open"
 	cfg.Auth.BcryptCost = 10
 	cfg.Auth.RateLimit.Disable = true
 
-	module, err := NewAuthModule(cfg, logger.Nop(), lazyPool(t), clock.NewFake(time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)), nil)
+	module, err := NewAuthModule(cfg, logger.Nop(), lazyPool(t), clock.NewFake(time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)), nil, nil)
 	if err != nil {
 		t.Fatalf("NewAuthModule: %v", err)
 	}
@@ -126,13 +158,47 @@ func TestNewNotificationsModuleEnabled(t *testing.T) {
 	}
 }
 
+type orderEvent struct{}
+
+func (orderEvent) EventName() string { return "orders.order.placed" }
+
+func TestNotificationsSubscribesOrdersEvents(t *testing.T) {
+	cfg := &appconfig.Config{}
+	cfg.Notifications.Enabled = true
+	cfg.Notifications.From = "no-reply@example.com"
+	cfg.Notifications.SMTP.Host = "127.0.0.1"
+	cfg.Notifications.SMTP.Port = 1025
+	cfg.Notifications.SMTP.TLS = "none"
+	cfg.Auth.CSRF.Disable = true
+
+	pool := lazyPool(t)
+	clk := clock.NewFake(time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC))
+	accessModule, err := NewAccessModule(cfg, logger.Nop(), pool, clk)
+	if err != nil {
+		t.Fatalf("NewAccessModule: %v", err)
+	}
+	bus := events.NewBus(logger.Nop())
+	module, err := NewNotificationsModule(cfg, logger.Nop(), pool, clk, accessModule, bus)
+	if err != nil {
+		t.Fatalf("NewNotificationsModule: %v", err)
+	}
+	if module == nil {
+		t.Fatal("module must be created")
+	}
+	defer func() { _ = module.Close() }()
+
+	if err := bus.Publish(context.Background(), orderEvent{}); err == nil {
+		t.Fatal("orders event was not delivered to notifications")
+	}
+}
+
 type fakeEnqueuer struct {
 	request notifications.EnqueueRequest
 }
 
-func (f *fakeEnqueuer) Enqueue(_ context.Context, request notifications.EnqueueRequest) ([]uuid.UUID, error) {
+func (f *fakeEnqueuer) SendDirect(_ context.Context, request notifications.EnqueueRequest) error {
 	f.request = request
-	return []uuid.UUID{uuid.New()}, nil
+	return nil
 }
 
 func TestPasswordResetNotifier(t *testing.T) {

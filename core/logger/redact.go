@@ -2,7 +2,9 @@ package logger
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 )
 
@@ -20,6 +22,39 @@ var sensitiveParts = []string{
 	"dsn",
 	"databaseurl",
 	"connectionstring",
+}
+
+var sensitiveKeys = map[string]struct{}{
+	"ip":        {},
+	"remoteip":  {},
+	"clientip":  {},
+	"peerip":    {},
+	"email":     {},
+	"useragent": {},
+}
+
+var sensitiveValueKeys = map[string]struct{}{
+	"error":        {},
+	"cause":        {},
+	"panic":        {},
+	"lasterror":    {},
+	"errormessage": {},
+}
+
+var (
+	secretPattern = regexp.MustCompile(`(?i)\b(password|passwd|secret|token|authorization|cookie|dsn|apikey|api_key|private_key)\s*[:=]\s*\S+`)
+	emailPattern  = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+)
+
+func sanitizeText(value string) string {
+	value = secretPattern.ReplaceAllStringFunc(value, func(match string) string {
+		name, _, found := strings.Cut(match, "=")
+		if !found {
+			name, _, _ = strings.Cut(match, ":")
+		}
+		return strings.TrimSpace(name) + "=[REDACTED]"
+	})
+	return emailPattern.ReplaceAllString(value, "[REDACTED]")
 }
 
 type redactHandler struct {
@@ -55,6 +90,15 @@ func redactAttr(attr slog.Attr) slog.Attr {
 	if isSensitiveKey(attr.Key) {
 		return slog.String(attr.Key, redactedValue)
 	}
+	if isSensitiveValueKey(attr.Key) {
+		value := attr.Value.Resolve()
+		if value.Kind() == slog.KindAny {
+			if err, ok := value.Any().(error); ok {
+				return slog.String(attr.Key, sanitizeText(err.Error()))
+			}
+		}
+		return slog.String(attr.Key, sanitizeText(fmt.Sprint(value.Any())))
+	}
 
 	value := attr.Value.Resolve()
 
@@ -77,10 +121,19 @@ func redactAttr(attr slog.Attr) slog.Attr {
 
 func isSensitiveKey(key string) bool {
 	normalized := strings.NewReplacer("-", "", "_", "", ".", "").Replace(strings.ToLower(key))
+	if _, ok := sensitiveKeys[normalized]; ok {
+		return true
+	}
 	for _, part := range sensitiveParts {
 		if strings.Contains(normalized, part) {
 			return true
 		}
 	}
 	return false
+}
+
+func isSensitiveValueKey(key string) bool {
+	normalized := strings.NewReplacer("-", "", "_", "", ".", "").Replace(strings.ToLower(key))
+	_, ok := sensitiveValueKeys[normalized]
+	return ok
 }

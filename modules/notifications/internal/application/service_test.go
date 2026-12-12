@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	stderrors "errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,6 +63,41 @@ func TestHandleEventQueuesDeliveries(t *testing.T) {
 	}
 	if clk.Now().IsZero() {
 		t.Fatal("clock was not used")
+	}
+}
+
+func TestRenderDirectDoesNotPersist(t *testing.T) {
+	store := newFakeStore()
+	service, _ := newTestService(t, store)
+	actor := uuid.New()
+
+	if _, err := service.CreateTemplate(context.Background(), CreateTemplateInput{
+		ActorID:  actor,
+		Key:      "auth.password_reset",
+		Name:     "Password reset",
+		Subject:  "Reset",
+		TextBody: "Use {{ .reset_url }}",
+	}); err != nil {
+		t.Fatalf("CreateTemplate() error = %v", err)
+	}
+
+	messages, err := service.RenderDirect(context.Background(), EnqueueInput{
+		TemplateKey: "auth.password_reset",
+		To:          []domain.Address{{Email: "user@example.com"}},
+		EventName:   "auth.password_reset.requested",
+		Data:        map[string]any{"reset_url": "https://example.com/reset?token=raw-token"},
+	})
+	if err != nil {
+		t.Fatalf("RenderDirect() error = %v", err)
+	}
+	if len(messages) != 1 {
+		t.Fatalf("messages = %d", len(messages))
+	}
+	if !strings.Contains(messages[0].Text, "raw-token") {
+		t.Fatalf("rendered text = %q", messages[0].Text)
+	}
+	if deliveries := store.deliveriesList(); len(deliveries) != 0 {
+		t.Fatalf("direct render persisted %d deliveries", len(deliveries))
 	}
 }
 

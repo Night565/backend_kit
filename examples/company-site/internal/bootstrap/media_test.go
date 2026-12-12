@@ -23,7 +23,7 @@ func TestNewMediaModule(t *testing.T) {
 		t.Fatalf("NewAccessModule: %v", err)
 	}
 
-	module, err := NewMediaModule(cfg, logger.Nop(), pool, clk, accessModule)
+	module, err := NewMediaModule(cfg, logger.Nop(), pool, clk, accessModule, nil)
 	if err != nil {
 		t.Fatalf("NewMediaModule: %v", err)
 	}

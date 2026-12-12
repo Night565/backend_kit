@@ -56,7 +56,7 @@ func Tracing(cfg TracingConfig) func(http.Handler) http.Handler {
 				))
 			}
 
-			recorder := &responseRecorder{ResponseWriter: w}
+			recorder := &statusWriter{ResponseWriter: w}
 			next.ServeHTTP(recorder, r.WithContext(ctx))
 
 			if route := tracingRoute(cfg, r); route != "" {

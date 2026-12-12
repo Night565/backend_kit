@@ -19,6 +19,9 @@ func (s *Service) ListSessions(ctx context.Context, userID, currentSessionID uui
 	infos := make([]SessionInfo, 0, len(sessions))
 	for _, session := range sessions {
 		if session.Inactive(now, s.idleTTL) {
+			if err := s.store.Sessions().Delete(ctx, session.ID); err != nil {
+				s.logger(ctx).Warn("inactive session cleanup failed", "error", err)
+			}
 			continue
 		}
 		infos = append(infos, SessionInfo{
@@ -35,6 +38,15 @@ func (s *Service) ListSessions(ctx context.Context, userID, currentSessionID uui
 		return infos[i].CreatedAt.After(infos[j].CreatedAt)
 	})
 	return infos, nil
+}
+
+func (s *Service) trimSessions(ctx context.Context, userID uuid.UUID) {
+	if s.maxSessions <= 0 {
+		return
+	}
+	if err := s.store.Sessions().DeleteExcess(ctx, userID, s.maxSessions); err != nil {
+		s.logger(ctx).Warn("session limit enforcement failed", "error", err)
+	}
 }
 
 func (s *Service) RevokeSession(ctx context.Context, userID, sessionID uuid.UUID) error {

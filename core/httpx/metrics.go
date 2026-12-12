@@ -55,7 +55,7 @@ func MetricsMiddleware(cfg MetricsConfig) func(http.Handler) http.Handler {
 			}
 
 			start := time.Now()
-			recorder := &responseRecorder{ResponseWriter: w}
+			recorder := &statusWriter{ResponseWriter: w}
 			next.ServeHTTP(recorder, r)
 
 			status := recorder.StatusCode()

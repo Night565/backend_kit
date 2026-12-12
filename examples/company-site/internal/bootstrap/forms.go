@@ -7,13 +7,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Night565/backend_kit/core/clock"
+	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/modules/access"
 	"github.com/Night565/backend_kit/modules/forms"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewFormsModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, accessModule *access.Module, publisher forms.EventPublisher) (*forms.Module, error) {
+func NewFormsModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, accessModule *access.Module, publisher forms.EventPublisher, limiterFactory httpx.RateLimiterFactory) (*forms.Module, error) {
 	if clk == nil {
 		clk = clock.New()
 	}
@@ -36,8 +37,9 @@ func NewFormsModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool,
 			Domain:  cfg.Auth.Cookie.Domain,
 		},
 		RateLimit: forms.RateLimitConfig{
-			Disable:    cfg.Forms.RateLimit.Disable,
-			FailClosed: cfg.Forms.RateLimit.FailClosed,
+			Disable:        cfg.Forms.RateLimit.Disable,
+			FailClosed:     cfg.Forms.RateLimit.FailClosed,
+			LimiterFactory: limiterFactory,
 			Submit: forms.RateLimitRule{
 				PerMinute: cfg.Forms.RateLimit.Submit.PerMinute,
 				Burst:     cfg.Forms.RateLimit.Submit.Burst,

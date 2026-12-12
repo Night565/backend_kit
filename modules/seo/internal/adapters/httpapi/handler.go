@@ -85,7 +85,7 @@ func New(cfg Config) (*Handler, error) {
 func (h *Handler) routes() chi.Router {
 	router := chi.NewRouter()
 	router.NotFound(httpx.NotFound)
-	router.MethodNotAllowed(httpx.MethodNotAllowed)
+	router.MethodNotAllowed(httpx.MethodNotAllowedFor(router))
 
 	router.Get("/resolve", h.resolveRedirect)
 	router.Get("/sitemap.xml", h.SitemapHandler().ServeHTTP)

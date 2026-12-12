@@ -7,12 +7,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Night565/backend_kit/core/clock"
+	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/modules/auth"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewAuthModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, notifier auth.PasswordResetNotifier) (*auth.Module, error) {
+func NewAuthModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, notifier auth.PasswordResetNotifier, limiterFactory httpx.RateLimiterFactory) (*auth.Module, error) {
 	if clk == nil {
 		clk = clock.New()
 	}
@@ -24,6 +25,7 @@ func NewAuthModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, 
 		Registration: auth.RegistrationMode(cfg.Auth.Registration),
 		SessionTTL:   cfg.Auth.SessionTTL,
 		IdleTTL:      cfg.Auth.IdleTTL,
+		MaxSessions:  cfg.Auth.MaxSessions,
 		BcryptCost:   cfg.Auth.BcryptCost,
 		Cookie: auth.CookieConfig{
 			Secure: cfg.Auth.Cookie.Secure,
@@ -34,6 +36,7 @@ func NewAuthModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, 
 		},
 		RateLimit: auth.RateLimitConfig{
 			Disable:        cfg.Auth.RateLimit.Disable,
+			LimiterFactory: limiterFactory,
 			Register:       authRule(cfg.Auth.RateLimit.Register),
 			Login:          authRule(cfg.Auth.RateLimit.Login),
 			PasswordChange: authRule(cfg.Auth.RateLimit.PasswordChange),

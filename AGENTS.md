@@ -201,7 +201,8 @@ RequestID -> RealIP -> Tracing -> Metrics -> AccessLog -> Recover -> Timeout
 - Неизвестный маршрут/метод — JSON-контракт (`httpx.NotFound`,
   `httpx.MethodNotAllowed`).
 - Health: `/health/live` не трогает зависимости, `/health/ready` проверяет их с
-  таймаутом и отдаёт 503 при сбое.
+  таймаутом и отдаёт 503 при сбое. `/health/ready` закрывается bearer-токеном,
+  allowlist'ом или admin-listener'ом; публичным он быть не должен.
 - CORS — точный список origins; wildcard с credentials запрещён.
 - Пагинация — только через `httpx.ParsePage`/`httpx.WritePage`; `limit`
   ограничивается сверху, cursor непрозрачен и не интерпретируется в core.

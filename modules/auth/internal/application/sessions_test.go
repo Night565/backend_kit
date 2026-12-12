@@ -35,6 +35,33 @@ func TestListSessions(t *testing.T) {
 	if infos[1].ID != older.ID || infos[1].Current {
 		t.Fatalf("second session = %+v, want older", infos[1])
 	}
+	if len(ts.store.sessions.byID) != 3 {
+		t.Fatalf("inactive sessions were not deleted: %d", len(ts.store.sessions.byID))
+	}
+}
+
+func TestLoginEnforcesMaxSessions(t *testing.T) {
+	ts := newTestService(t, false, func(cfg *Config) { cfg.MaxSessions = 2 })
+	user := ts.addUser("user@example.com", "password123", domain.RoleUser)
+	oldest := ts.addSession(user.ID, "token-oldest", ts.now.Add(-2*time.Hour), nil, ts.now.Add(time.Hour))
+	older := ts.addSession(user.ID, "token-older", ts.now.Add(-time.Hour), nil, ts.now.Add(time.Hour))
+
+	if _, err := ts.service.Login(context.Background(), LoginInput{
+		Email:    "user@example.com",
+		Password: "password123",
+	}); err != nil {
+		t.Fatalf("Login() error = %v", err)
+	}
+
+	if len(ts.store.sessions.byID) != 2 {
+		t.Fatalf("sessions = %d, want 2", len(ts.store.sessions.byID))
+	}
+	if _, ok := ts.store.sessions.byID[oldest.ID]; ok {
+		t.Fatal("oldest session must be removed")
+	}
+	if _, ok := ts.store.sessions.byID[older.ID]; !ok {
+		t.Fatal("older session must be kept")
+	}
 }
 
 func TestListSessionsStorageError(t *testing.T) {

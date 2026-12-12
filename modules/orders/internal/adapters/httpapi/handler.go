@@ -93,12 +93,7 @@ func New(cfg Config) (*Handler, error) {
 				guestSum := sha256.Sum256([]byte(guest))
 				scope = "guest:" + hex.EncodeToString(guestSum[:])
 			}
-			csrfHeader := cfg.CSRF.HeaderName
-			if csrfHeader == "" {
-				csrfHeader = "X-CSRF-Token"
-			}
-			fingerprint := key + "\n" + r.Header.Get(httpx.IfMatchHeader) + "\n" + r.Header.Get(csrfHeader)
-			sum := sha256.Sum256([]byte(fingerprint))
+			sum := sha256.Sum256([]byte(key))
 			return "orders:" + scope + ":" + hex.EncodeToString(sum[:])
 		},
 	})
@@ -136,7 +131,7 @@ const (
 func (h *Handler) routes() chi.Router {
 	router := chi.NewRouter()
 	router.NotFound(httpx.NotFound)
-	router.MethodNotAllowed(httpx.MethodNotAllowed)
+	router.MethodNotAllowed(httpx.MethodNotAllowedFor(router))
 
 	router.Use(h.noStore)
 	router.Use(httpx.MaxBodyBytes(h.maxBodyBytes))

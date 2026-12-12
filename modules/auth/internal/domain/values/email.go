@@ -24,11 +24,20 @@ func NewEmail(raw string) (Email, error) {
 	if at == 0 || at == len(normalized)-1 {
 		return Email{}, ErrEmailInvalid
 	}
-	if strings.ContainsAny(normalized, " \t\r\n") {
+	if strings.ContainsAny(normalized, " \t\r\n") || hasControlChar(normalized) {
 		return Email{}, ErrEmailInvalid
 	}
 
 	return Email{value: normalized}, nil
+}
+
+func hasControlChar(value string) bool {
+	for _, char := range value {
+		if char < 0x20 || (char >= 0x7f && char <= 0x9f) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e Email) String() string {

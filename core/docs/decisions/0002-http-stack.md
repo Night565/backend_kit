@@ -19,7 +19,9 @@
   request_id, details}}`.
 - Неизвестные маршруты и методы отдают тот же JSON-контракт.
 - Health endpoints: `/health/live` (без зависимостей) и `/health/ready`
-  (проверки с таймаутами), 200/503.
+  (проверки с таймаутами), 200/503. Приложение должно закрыть `/health/ready`
+  bearer-токеном или сетевой allowlist; приложение решает это через
+  `httpx.HealthConfig.ReadyAuth`/`DisableReady`.
 - CORS задаётся точным списком origins; wildcard с credentials запрещён.
 - Прокси-заголовки (`X-Forwarded-For`) не доверяются по умолчанию.
 

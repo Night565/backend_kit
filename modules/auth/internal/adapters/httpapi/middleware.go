@@ -89,7 +89,7 @@ func (h *Handler) resolveIdentity(r *http.Request) (identity.Identity, bool, err
 	}, true, nil
 }
 
-func newRateLimit(prefix string, rule RateLimitRule, shared httpx.RateLimiter, disabled bool) (func(http.Handler) http.Handler, error) {
+func newRateLimit(prefix string, rule RateLimitRule, shared httpx.RateLimiter, factory httpx.RateLimiterFactory, disabled bool) (func(http.Handler) http.Handler, error) {
 	if disabled {
 		return passThrough, nil
 	}
@@ -98,6 +98,13 @@ func newRateLimit(prefix string, rule RateLimitRule, shared httpx.RateLimiter, d
 	}
 
 	limiter := shared
+	if limiter == nil && factory != nil {
+		created, err := factory(prefix, rule.PerMinute, rule.Burst)
+		if err != nil {
+			return nil, fmt.Errorf("httpapi: create %s rate limiter: %w", prefix, err)
+		}
+		limiter = created
+	}
 	if limiter == nil {
 		memory, err := httpx.NewMemoryRateLimiter(httpx.RateLimitConfig{
 			Rate:  rate.Limit(float64(rule.PerMinute) / 60),

@@ -100,6 +100,13 @@ func decodeYAMLReader[T any](cfg *T, reader io.Reader) error {
 		}
 		return fmt.Errorf("config: decode yaml: %w", err)
 	}
+
+	var extra any
+	if err := decoder.Decode(&extra); err == nil {
+		return fmt.Errorf("config: multiple yaml documents are not supported")
+	} else if !stderrors.Is(err, io.EOF) {
+		return fmt.Errorf("config: decode yaml: %w", err)
+	}
 	return nil
 }
 

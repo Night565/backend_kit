@@ -27,6 +27,9 @@ type Module struct {
 	worker          *application.Worker
 	cleaner         *application.Cleaner
 	handler         *httpapi.Handler
+	sender          ports.Sender
+	from            domain.Address
+	clock           clock.Clock
 	unsubs          []func()
 	workerEnabled   bool
 	shutdownTimeout time.Duration
@@ -146,6 +149,9 @@ func New(cfg Config) (*Module, error) {
 		worker:          worker,
 		cleaner:         cleaner,
 		handler:         handler,
+		sender:          sender,
+		from:            from,
+		clock:           cfg.Clock,
 		workerEnabled:   !cfg.Worker.Disable,
 		shutdownTimeout: cfg.Worker.ShutdownTimeout,
 	}
@@ -240,6 +246,58 @@ func (m *Module) Enqueue(ctx context.Context, req EnqueueRequest) ([]uuid.UUID, 
 		EventName:   req.EventName,
 		DedupeKey:   req.DedupeKey,
 	})
+}
+
+func (m *Module) SendDirect(ctx context.Context, req EnqueueRequest) error {
+	recipients := make([]domain.Address, 0, len(req.To))
+	for _, address := range req.To {
+		recipients = append(recipients, domain.Address{Email: address.Email, Name: address.Name})
+	}
+
+	var replyTo *domain.Address
+	if req.ReplyTo != nil {
+		address := domain.Address{Email: req.ReplyTo.Email, Name: req.ReplyTo.Name}
+		replyTo = &address
+	}
+
+	messages, err := m.service.RenderDirect(ctx, application.EnqueueInput{
+		TemplateKey: req.TemplateKey,
+		To:          recipients,
+		ReplyTo:     replyTo,
+		Data:        req.Data,
+		EventName:   req.EventName,
+	})
+	if err != nil {
+		return err
+	}
+
+	for _, message := range messages {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		if err := m.sender.Send(ctx, ports.Message{
+			From:      m.from,
+			To:        message.To,
+			ReplyTo:   message.ReplyTo,
+			Subject:   message.Subject,
+			Text:      message.Text,
+			HTML:      message.HTML,
+			Date:      m.clock.Now(),
+			MessageID: directMessageID(id.String(), m.from.Email),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func directMessageID(id, from string) string {
+	domainPart := "localhost"
+	if _, after, ok := strings.Cut(from, "@"); ok && after != "" {
+		domainPart = after
+	}
+	return "<" + id + "@" + domainPart + ">"
 }
 
 func (m *Module) HandleEvent(ctx context.Context, event events.Event) error {

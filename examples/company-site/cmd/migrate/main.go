@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"time"
@@ -25,14 +26,32 @@ import (
 	demomigrations "github.com/Night565/backend_kit/examples/company-site/migrations"
 )
 
-const usage = `usage: migrate <command>
+const usage = `usage: migrate <command> [flags]
 
 commands:
   up       apply all pending migrations
   down     roll back the most recent migration
   status   list migrations and their state
   version  print the current database version
+
+flags:
+  -timeout         overall migration timeout (default 10m)
+  -lock-timeout    advisory lock wait timeout (default 5m)
+  -unlock-timeout  advisory lock release timeout (default 1m)
 `
+
+const (
+	defaultMigrateTimeout = 10 * time.Minute
+	defaultLockTimeout    = 5 * time.Minute
+	defaultUnlockTimeout  = time.Minute
+)
+
+func validateTimeouts(timeout, lockTimeout, unlockTimeout time.Duration) error {
+	if timeout <= lockTimeout+unlockTimeout {
+		return fmt.Errorf("timeout %s must exceed lock-timeout+unlock-timeout (%s)", timeout, lockTimeout+unlockTimeout)
+	}
+	return nil
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -45,6 +64,22 @@ func run() error {
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		return errors.New("a command is required")
+	}
+
+	command := os.Args[1]
+	flags := flag.NewFlagSet("migrate", flag.ContinueOnError)
+	flags.SetOutput(os.Stderr)
+	timeout := flags.Duration("timeout", defaultMigrateTimeout, "overall migration timeout")
+	lockTimeout := flags.Duration("lock-timeout", defaultLockTimeout, "advisory lock wait timeout")
+	unlockTimeout := flags.Duration("unlock-timeout", defaultUnlockTimeout, "advisory lock release timeout")
+	if err := flags.Parse(os.Args[2:]); err != nil {
+		return err
+	}
+	if *timeout <= 0 || *lockTimeout <= 0 || *unlockTimeout <= 0 {
+		return errors.New("timeouts must be positive")
+	}
+	if err := validateTimeouts(*timeout, *lockTimeout, *unlockTimeout); err != nil {
+		return err
 	}
 
 	cfg, err := appconfig.Load()
@@ -69,28 +104,30 @@ func run() error {
 	defer func() { _ = db.Close() }()
 
 	runner, err := kitmigrations.NewMulti(db, []kitmigrations.Source{
-		{Name: "company-site", FS: demomigrations.FS},
-		{Name: "auth", FS: auth.Migrations()},
-		{Name: "access", FS: access.Migrations()},
-		{Name: "media", FS: media.Migrations()},
-		{Name: "forms", FS: forms.Migrations()},
-		{Name: "content", FS: content.Migrations()},
-		{Name: "catalog", FS: catalog.Migrations()},
-		{Name: "cart", FS: cart.Migrations()},
-		{Name: "orders", FS: orders.Migrations()},
-		{Name: "seo", FS: seo.Migrations()},
-		{Name: "notifications", FS: notifications.Migrations()},
+		{Name: "company-site", FS: demomigrations.FS, MinVersion: 1, MaxVersion: 999},
+		{Name: "auth", FS: auth.Migrations(), MinVersion: 1000, MaxVersion: 1999},
+		{Name: "access", FS: access.Migrations(), MinVersion: 2000, MaxVersion: 2999},
+		{Name: "media", FS: media.Migrations(), MinVersion: 3000, MaxVersion: 3999},
+		{Name: "forms", FS: forms.Migrations(), MinVersion: 4000, MaxVersion: 4999},
+		{Name: "content", FS: content.Migrations(), MinVersion: 5000, MaxVersion: 5999},
+		{Name: "catalog", FS: catalog.Migrations(), MinVersion: 8000, MaxVersion: 8999},
+		{Name: "cart", FS: cart.Migrations(), MinVersion: 9000, MaxVersion: 9999},
+		{Name: "orders", FS: orders.Migrations(), MinVersion: 10000, MaxVersion: 10999},
+		{Name: "seo", FS: seo.Migrations(), MinVersion: 6000, MaxVersion: 6999},
+		{Name: "notifications", FS: notifications.Migrations(), MinVersion: 7000, MaxVersion: 7999},
 	}, kitmigrations.Config{
-		Verbose: cfg.Log.Level == "debug",
+		Verbose:       cfg.Log.Level == "debug",
+		LockTimeout:   *lockTimeout,
+		UnlockTimeout: *unlockTimeout,
 	}, log)
 	if err != nil {
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 
-	switch os.Args[1] {
+	switch command {
 	case "up":
 		applied, err := runner.Up(ctx)
 		if err != nil {
@@ -146,6 +183,6 @@ func run() error {
 
 	default:
 		fmt.Fprint(os.Stderr, usage)
-		return fmt.Errorf("unknown command %q", os.Args[1])
+		return fmt.Errorf("unknown command %q", command)
 	}
 }

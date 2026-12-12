@@ -5,6 +5,7 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"sort"
 	"testing"
 	"time"
 
@@ -266,6 +267,31 @@ func (r *fakeSessionRepo) DeleteOwned(_ context.Context, id, userID uuid.UUID) (
 	}
 	delete(r.byID, id)
 	return true, nil
+}
+
+func (r *fakeSessionRepo) DeleteExcess(_ context.Context, userID uuid.UUID, keep int) error {
+	if keep <= 0 {
+		return nil
+	}
+	sessions := make([]domain.Session, 0, len(r.byID))
+	for _, session := range r.byID {
+		if session.UserID == userID {
+			sessions = append(sessions, session)
+		}
+	}
+	sort.Slice(sessions, func(i, j int) bool {
+		if sessions[i].CreatedAt.Equal(sessions[j].CreatedAt) {
+			return sessions[i].ID.String() > sessions[j].ID.String()
+		}
+		return sessions[i].CreatedAt.After(sessions[j].CreatedAt)
+	})
+	for index, session := range sessions {
+		if index < keep {
+			continue
+		}
+		delete(r.byID, session.ID)
+	}
+	return nil
 }
 
 func (r *fakeSessionRepo) PurgeExpired(_ context.Context, before time.Time, limit int) (int, error) {

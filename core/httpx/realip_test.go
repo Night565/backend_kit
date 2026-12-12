@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"strings"
 	"testing"
 
 	"github.com/Night565/backend_kit/core/httpx"
@@ -88,19 +87,22 @@ func TestRequestIPFallsBackToRemoteAddr(t *testing.T) {
 }
 
 func TestAccessLogUsesResolvedClientIP(t *testing.T) {
-	log, logs := testLogger(t)
+	log, _ := testLogger(t)
+	var resolved string
 	handler := httpx.Chain(
 		httpx.RequestID(log),
 		httpx.RealIP(httpx.RealIPConfig{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}),
 		httpx.AccessLog(log),
-	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resolved = httpx.RequestIP(r)
+	}))
 
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.RemoteAddr = "10.0.0.5:1234"
 	request.Header.Set("X-Forwarded-For", "198.51.100.9")
 	handler.ServeHTTP(httptest.NewRecorder(), request)
 
-	if !strings.Contains(logs.String(), `"remote_ip":"198.51.100.9"`) {
-		t.Fatalf("log does not contain resolved ip: %s", logs.String())
+	if resolved != "198.51.100.9" {
+		t.Fatalf("resolved ip = %q", resolved)
 	}
 }

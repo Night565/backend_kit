@@ -100,7 +100,7 @@ func New(cfg Config) (*Handler, error) {
 func (h *Handler) routes() chi.Router {
 	router := chi.NewRouter()
 	router.NotFound(httpx.NotFound)
-	router.MethodNotAllowed(httpx.MethodNotAllowed)
+	router.MethodNotAllowed(httpx.MethodNotAllowedFor(router))
 
 	router.Use(h.noStore)
 	router.Use(httpx.MaxBodyBytes(h.maxBodyBytes))

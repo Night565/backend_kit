@@ -49,6 +49,9 @@ func TestNewEmailRejectsInvalid(t *testing.T) {
 		{name: "empty local", raw: "@example.com", want: ErrEmailInvalid},
 		{name: "empty domain", raw: "user@", want: ErrEmailInvalid},
 		{name: "spaces", raw: "us er@example.com", want: ErrEmailInvalid},
+		{name: "nul", raw: "user\x00@example.com", want: ErrEmailInvalid},
+		{name: "control", raw: "user\x1f@example.com", want: ErrEmailInvalid},
+		{name: "c1 control", raw: "user\u0085@example.com", want: ErrEmailInvalid},
 	}
 
 	for _, test := range tests {

@@ -265,10 +265,11 @@ func TestMemoryIdempotencyStoreExpiresRecords(t *testing.T) {
 	store := httpx.NewMemoryIdempotencyStoreWithClock(func() time.Time { return now })
 	ctx := context.Background()
 
-	if _, created, err := store.Begin(ctx, "key", "fp", time.Minute); err != nil || !created {
+	record, created, err := store.Begin(ctx, "key", "fp", time.Minute)
+	if err != nil || !created {
 		t.Fatalf("Begin = %v, %v", created, err)
 	}
-	if err := store.Complete(ctx, "key", httpx.IdempotencyRecord{Fingerprint: "fp", Status: 200}, time.Minute); err != nil {
+	if err := store.Complete(ctx, "key", httpx.IdempotencyRecord{Fingerprint: "fp", Attempt: record.Attempt, Status: 200}, time.Minute); err != nil {
 		t.Fatalf("Complete: %v", err)
 	}
 
@@ -276,6 +277,114 @@ func TestMemoryIdempotencyStoreExpiresRecords(t *testing.T) {
 
 	if _, created, err := store.Begin(ctx, "key", "fp", time.Minute); err != nil || !created {
 		t.Fatalf("Begin after expiry = %v, %v", created, err)
+	}
+}
+
+func TestIdempotencyDoesNotReplaySetCookie(t *testing.T) {
+	store := httpx.NewMemoryIdempotencyStore()
+	var calls atomic.Int64
+
+	middleware, err := httpx.Idempotency(httpx.IdempotencyConfig{Store: store, RequireKey: true})
+	if err != nil {
+		t.Fatalf("Idempotency: %v", err)
+	}
+	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "secret"})
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	}))
+
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, idempotentRequest("key-1", `{}`))
+	if len(first.Result().Cookies()) != 1 {
+		t.Fatal("first response must set a cookie")
+	}
+
+	second := httptest.NewRecorder()
+	handler.ServeHTTP(second, idempotentRequest("key-1", `{}`))
+	if len(second.Result().Cookies()) != 0 {
+		t.Fatalf("replayed cookies = %v", second.Result().Cookies())
+	}
+	if second.Header().Get(httpx.IdempotencyReplayHeader) != "true" {
+		t.Fatal("replay header is missing")
+	}
+}
+
+func TestIdempotencyPayloadTooLarge(t *testing.T) {
+	handler := newIdempotentHandler(t, httpx.IdempotencyConfig{
+		Store:          httpx.NewMemoryIdempotencyStore(),
+		RequireKey:     true,
+		MaxRequestBody: 8,
+	})
+	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(strings.Repeat("x", 32)))
+	request.Header.Set("Idempotency-Key", "key-1")
+	request.Body = http.MaxBytesReader(httptest.NewRecorder(), request.Body, 4)
+	request = request.WithContext(logger.WithLogger(request.Context(), logger.Nop()))
+
+	recorder := httptest.NewRecorder()
+	handler.handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+}
+
+func TestIdempotencyDoesNotCacheTransientStatus(t *testing.T) {
+	store := httpx.NewMemoryIdempotencyStore()
+	var calls atomic.Int64
+
+	middleware, err := httpx.Idempotency(httpx.IdempotencyConfig{Store: store, RequireKey: true})
+	if err != nil {
+		t.Fatalf("Idempotency: %v", err)
+	}
+	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if calls.Load() == 1 {
+			httpx.WriteError(w, r, apperrors.RateLimited("slow down"))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, idempotentRequest("key-1", `{}`))
+	if first.Code != http.StatusTooManyRequests {
+		t.Fatalf("first status = %d", first.Code)
+	}
+
+	second := httptest.NewRecorder()
+	handler.ServeHTTP(second, idempotentRequest("key-1", `{}`))
+	if second.Code != http.StatusOK {
+		t.Fatalf("second status = %d", second.Code)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("handler calls = %d", calls.Load())
+	}
+}
+
+func TestMemoryIdempotencyStoreRejectsStaleAttempt(t *testing.T) {
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	store := httpx.NewMemoryIdempotencyStoreWithClock(func() time.Time { return now })
+	ctx := context.Background()
+
+	first, created, err := store.Begin(ctx, "key", "fp", time.Minute)
+	if err != nil || !created {
+		t.Fatalf("first Begin = %v, %v", created, err)
+	}
+
+	now = now.Add(2 * time.Minute)
+	second, created, err := store.Begin(ctx, "key", "fp", time.Minute)
+	if err != nil || !created {
+		t.Fatalf("second Begin = %v, %v", created, err)
+	}
+	if second.Attempt == first.Attempt {
+		t.Fatal("attempt id was not rotated")
+	}
+
+	if err := store.Complete(ctx, "key", httpx.IdempotencyRecord{Fingerprint: "fp", Attempt: first.Attempt, Status: 200}, time.Minute); err == nil {
+		t.Fatal("stale attempt must not complete the record")
+	}
+	if err := store.Complete(ctx, "key", httpx.IdempotencyRecord{Fingerprint: "fp", Attempt: second.Attempt, Status: 200}, time.Minute); err != nil {
+		t.Fatalf("Complete current attempt: %v", err)
 	}
 }
 

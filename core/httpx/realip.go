@@ -26,7 +26,7 @@ func RequestIP(r *http.Request) string {
 	if ip := ClientIP(r.Context()); ip != "" {
 		return ip
 	}
-	return clientIP(r)
+	return peerIP(r.RemoteAddr)
 }
 
 type RealIPConfig struct {

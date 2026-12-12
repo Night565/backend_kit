@@ -81,7 +81,7 @@ func (h *Handler) routes() chi.Router {
 		router.Use(h.csrf)
 	}
 	router.NotFound(httpx.NotFound)
-	router.MethodNotAllowed(httpx.MethodNotAllowed)
+	router.MethodNotAllowed(httpx.MethodNotAllowedFor(router))
 
 	router.Get("/me", h.me)
 	router.Group(func(router chi.Router) {

@@ -42,6 +42,13 @@ func (c *Config) Validate() error {
 	if c.MaxConns > 0 && c.MinConns > c.MaxConns {
 		return fmt.Errorf("database: min_conns (%d) must not exceed max_conns (%d)", c.MinConns, c.MaxConns)
 	}
+	effectiveMax := c.MaxConns
+	if effectiveMax == 0 {
+		effectiveMax = defaultMaxConns
+	}
+	if c.MinConns > effectiveMax {
+		return fmt.Errorf("database: min_conns (%d) must not exceed default max_conns (%d)", c.MinConns, effectiveMax)
+	}
 	if c.MaxConnLifetime < 0 || c.MaxConnIdleTime < 0 || c.HealthCheckPeriod < 0 || c.ConnectTimeout < 0 {
 		return fmt.Errorf("database: durations must not be negative")
 	}

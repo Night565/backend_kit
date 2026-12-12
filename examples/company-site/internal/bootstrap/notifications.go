@@ -11,6 +11,7 @@ import (
 	"github.com/Night565/backend_kit/modules/access"
 	"github.com/Night565/backend_kit/modules/forms"
 	"github.com/Night565/backend_kit/modules/notifications"
+	"github.com/Night565/backend_kit/modules/orders"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
@@ -30,7 +31,12 @@ func NewNotificationsModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpo
 
 	var subscriptionEvents []string
 	if bus != nil {
-		subscriptionEvents = []string{forms.EventSubmissionCreated}
+		subscriptionEvents = []string{
+			forms.EventSubmissionCreated,
+			orders.EventPlaced,
+			orders.EventStatusChanged,
+			orders.EventPaymentChanged,
+		}
 	}
 
 	module, err := notifications.New(notifications.Config{

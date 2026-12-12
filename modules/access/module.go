@@ -19,6 +19,7 @@ const defaultMaxBody = 64 << 10
 type authorizer interface {
 	Can(ctx context.Context, role, permission string) (bool, error)
 	Rights(ctx context.Context, role string) (application.Rights, error)
+	SetRolePermissions(ctx context.Context, in application.SetRolePermissionsInput) (application.PermissionSet, error)
 }
 
 type Module struct {

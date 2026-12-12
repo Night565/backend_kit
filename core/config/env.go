@@ -44,6 +44,9 @@ func applyEnv(value reflect.Value, prefix string, lookup func(string) (string, b
 			}
 
 			envName := prefix + name
+			if !isEnvScalar(fieldValue.Type()) {
+				return fmt.Errorf("config: env %s: unsupported field type %s", envName, fieldValue.Type())
+			}
 			raw, ok := lookup(envName)
 			if !ok {
 				continue
@@ -56,6 +59,24 @@ func applyEnv(value reflect.Value, prefix string, lookup func(string) (string, b
 
 	default:
 		return nil
+	}
+}
+
+func isEnvScalar(typ reflect.Type) bool {
+	if typ.Kind() == reflect.Ptr {
+		return isEnvScalar(typ.Elem())
+	}
+	if typ == durationType {
+		return true
+	}
+	switch typ.Kind() {
+	case reflect.String, reflect.Bool,
+		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Float32, reflect.Float64:
+		return true
+	default:
+		return false
 	}
 }
 

@@ -33,7 +33,8 @@ make run
 curl localhost:8080/api/v1/ping
 curl localhost:8080/api/v1/demo/items
 curl localhost:8080/health/live
-curl localhost:8080/health/ready
+# /health/ready закрыт bearer-токеном; без APP_READINESS_TOKEN маршрут не монтируется
+curl -H "Authorization: Bearer $APP_READINESS_TOKEN" localhost:8080/health/ready
 curl localhost:8080/openapi.yaml
 
 # Auth: bootstrap CSRF, register, current user
@@ -133,9 +134,10 @@ auth:
 ```
 
 Auth не импортирует Notifications: демо передаёт адаптер через
-`auth.PasswordResetNotifier`, который ставит письмо в очередь. Сырой токен
-хранится только в письме, в БД — SHA-256; после сброса отзываются все сессии.
-Очистка — `make auth-cleanup`.
+`auth.PasswordResetNotifier`, который рендерит письмо и отправляет его напрямую
+через Notifications, не создавая запись в `notifications_deliveries`. Так сырой
+токен не попадает в БД уведомлений; в БД Auth хранится только SHA-256. После
+сброса отзываются все сессии. Очистка — `make auth-cleanup`.
 
 Полный контракт — [core/docs/modules/auth.md](core/docs/modules/auth.md).
 
@@ -159,6 +161,33 @@ router.With(accessModule.Require(content.PermissionArticleRead)).
 Изменение набора защищено compare-and-swap по версии: `GET` возвращает `ETag`,
 `PUT` требует `If-Match` и отвечает `412` при параллельной правке. Полный
 контракт — [core/docs/modules/access.md](core/docs/modules/access.md).
+
+### Bootstrap прав на чистой установке
+
+Роль `user` создаётся без прав (deny-by-default). Администратор (`admin`) —
+суперпользователь и не требует выдачи permissions. Чтобы выдать роли `user`
+начальный набор прав, используйте CLI после применения миграций:
+
+```bash
+go run ./examples/company-site/cmd/access set -role user \
+  -permissions content.page.read,content.article.read,catalog.product.manage
+```
+
+Тот же набор можно заменить через `PUT /api/v1/access/permissions` с `If-Match`.
+Permission-константы объявляет модуль-владелец:
+
+| Модуль | Permissions |
+| --- | --- |
+| Content | `content.page.read`, `content.page.manage`, `content.article.read`, `content.article.manage` |
+| Catalog | `catalog.category.read`, `catalog.category.manage`, `catalog.product.read`, `catalog.product.manage` |
+| Media | `media.asset.read`, `media.asset.upload`, `media.asset.update`, `media.asset.delete` |
+| Forms | `forms.form.read`, `forms.form.manage`, `forms.submission.read`, `forms.submission.manage` |
+| Orders | `orders.order.read`, `orders.order.manage` |
+| SEO | `seo.redirect.read`, `seo.redirect.manage` |
+| Notifications | `notifications.template.read`, `notifications.template.manage`, `notifications.rule.read`, `notifications.rule.manage`, `notifications.delivery.read`, `notifications.delivery.manage` |
+
+Проверка: `admin` логинится, выдаёт права, после этого `user` проходит
+`GET /api/v1/access/me` и защищённые маршруты.
 
 ## Media
 
@@ -470,14 +499,22 @@ curl -b /tmp/company-cookies \
 - `kit_rate_limit_decisions_total{outcome}`
 - `kit_idempotency_requests_total{outcome}`
 
+Демо не публикует `/metrics` и `/health/ready` без токена: задай
+`app.metrics_token_env: APP_METRICS_TOKEN` и/или
+`app.readiness_token_env: APP_READINESS_TOKEN` (или соответствующие env
+`APP_METRICS_TOKEN_ENV`/`APP_READINESS_TOKEN_ENV`) и сами токены в окружении,
+затем передавай `Authorization: Bearer <token>`. Если для readiness отдельный
+токен не задан, используется metrics-токен. Без токена маршруты не монтируются
+(`/health/ready` отвечает `404`).
+
 `postgres.statement_timeout` ограничивает время выполнения запроса; в демо — 5s.
 Миграции этот лимит не наследуют.
 
 ## Rate limiting
 
-Демо ограничивает `/api/v1` через `httpx.RateLimitWith`. Без
-`APP_RATE_LIMIT_REDIS_ADDR` используется in-memory limiter (один процесс), с
-адресом — общий Redis token bucket:
+Демо ограничивает весь `/api/v1`, включая смонтированные модули, через
+`httpx.RateLimitWith`. Без `APP_RATE_LIMIT_REDIS_ADDR` используется in-memory
+limiter (один процесс), с адресом — общий Redis token bucket:
 
 ```bash
 export APP_RATE_LIMIT_REDIS_ADDR=localhost:6379
@@ -487,10 +524,11 @@ export APP_RATE_LIMIT_BURST=100
 ```
 
 Для login/password reset используй `FailOpen: false` (fail-closed), для общего
-API — `true`, чтобы падение Redis не роняло сайт. Auth-модуль держит отдельный
-limiter для `register`, `login`, `password/change`, `password/forgot` и
-`password/reset` с `FailOpen: false`; для нескольких инстансов передай общий
-limiter в `auth.RateLimit.Limiter`.
+API — `true`, чтобы падение Redis не роняло сайт. При включённом Redis демо
+передаёт модулям `LimiterFactory`, поэтому Auth/Forms/Cart/Orders/Media создают
+свои limiter'ы поверх того же Redis и сохраняют собственные per-rule лимиты;
+состояние общее для всех инстансов. Без Redis модули используют локальные
+memory-limiter'ы.
 
 ## Tracing
 
@@ -573,6 +611,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 - [Архитектура](core/docs/architecture/overview.md)
 - [Правила модулей](core/docs/module-guidelines.md)
 - [Инженерные стандарты](core/docs/engineering-standards.md)
+- [Readiness backlog](core/docs/readiness-backlog.md)
 - [Коды ошибок](core/docs/error-codes.md)
 - [Модуль Auth](core/docs/modules/auth.md)
 - [Модуль Access](core/docs/modules/access.md)

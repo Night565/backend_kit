@@ -54,6 +54,9 @@ func TestCORSRejectsUnknownOriginWithoutHeaders(t *testing.T) {
 	if got := recorder.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("unexpected allow origin %q", got)
 	}
+	if got := recorder.Header().Get("Vary"); got != "Origin" {
+		t.Fatalf("Vary = %q, want Origin", got)
+	}
 	if recorder.Body.String() != "ok" {
 		t.Fatalf("request was not forwarded: %q", recorder.Body.String())
 	}

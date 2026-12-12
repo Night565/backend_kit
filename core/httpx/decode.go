@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"io"
+	"mime"
 	"net/http"
 	"strings"
 
@@ -22,7 +23,7 @@ func DecodeJSONWithLimit(w http.ResponseWriter, r *http.Request, dst any, maxByt
 	}
 
 	contentType := r.Header.Get("Content-Type")
-	if contentType != "" && !strings.HasPrefix(contentType, "application/json") {
+	if contentType != "" && !isJSONMediaType(contentType) {
 		return apperrors.UnsupportedMediaType("Content-Type must be application/json")
 	}
 
@@ -47,4 +48,16 @@ func DecodeJSONWithLimit(w http.ResponseWriter, r *http.Request, dst any, maxByt
 		return apperrors.InvalidRequest("Request body must contain a single JSON value")
 	}
 	return nil
+}
+
+func isJSONMediaType(raw string) bool {
+	mediaType, _, err := mime.ParseMediaType(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	mediaType = strings.ToLower(mediaType)
+	if mediaType == "application/json" {
+		return true
+	}
+	return strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json")
 }

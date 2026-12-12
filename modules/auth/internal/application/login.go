@@ -54,6 +54,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (AuthResult, error) 
 	if err := s.store.Sessions().Create(ctx, session); err != nil {
 		return AuthResult{}, internalError(err)
 	}
+	s.trimSessions(ctx, user.ID)
 
 	s.auditor.Record(ctx, ports.AuditEvent{
 		Action:    "login",

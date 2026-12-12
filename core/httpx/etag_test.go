@@ -63,6 +63,7 @@ func TestCheckIfMatch(t *testing.T) {
 		{name: "mismatch", headers: []string{`"v2"`}, current: `"v1"`, want: 412, code: apperrors.CodePreconditionFailed},
 		{name: "weak tag does not match", headers: []string{`W/"v1"`}, current: `"v1"`, want: 412, code: apperrors.CodePreconditionFailed},
 		{name: "list", headers: []string{`"v0", "v1"`}, current: `"v1"`, want: 0},
+		{name: "comma inside tag", headers: []string{`"v0,part"`}, current: `"v0,part"`, want: 0},
 		{name: "wildcard", headers: []string{"*"}, current: `"v1"`, want: 0},
 		{name: "wildcard without resource", headers: []string{"*"}, current: "", want: 412, code: apperrors.CodePreconditionFailed},
 		{name: "missing resource", headers: []string{`"v1"`}, current: "", want: 412, code: apperrors.CodePreconditionFailed},

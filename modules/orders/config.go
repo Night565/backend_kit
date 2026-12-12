@@ -50,12 +50,13 @@ type RateLimitRule struct {
 }
 
 type RateLimitConfig struct {
-	Disable    bool
-	FailClosed bool
-	Limiter    httpx.RateLimiter
-	Checkout   RateLimitRule
-	Quote      RateLimitRule
-	Lookup     RateLimitRule
+	Disable        bool
+	FailClosed     bool
+	Limiter        httpx.RateLimiter
+	LimiterFactory httpx.RateLimiterFactory
+	Checkout       RateLimitRule
+	Quote          RateLimitRule
+	Lookup         RateLimitRule
 }
 
 type Config struct {

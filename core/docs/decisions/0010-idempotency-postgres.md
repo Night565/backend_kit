@@ -17,28 +17,32 @@
 - Таблица по умолчанию — `http_idempotency`; имя можно переопределить, включая
   `schema.table`. Имя валидируется по идентификаторам, подстановка в SQL
   происходит только после валидации.
-- Схема: `key` (PK), `fingerprint`, `in_progress`, `status`, `header` (jsonb),
-  `body` (bytea), `created_at`, `expires_at`; индекс по `expires_at`.
+- Схема: `key` (PK), `fingerprint`, `attempt`, `in_progress`, `status`,
+  `header` (jsonb), `body` (bytea), `created_at`, `expires_at`; индекс по
+  `expires_at`.
 - `IdempotencyConfig.KeyFunc` позволяет вывести ключ хранилища из запроса:
   например, добавить `user:<id>` или хеш гостевого токена. Это не даёт
   одинаковому клиентскому ключу разных пользователей воспроизвести чужой ответ.
-- `Begin` выполняется одним атомарным запросом:
-  `INSERT ... ON CONFLICT (key) DO UPDATE ... WHERE expires_at <= now() RETURNING`.
+- `Begin` атомарно создаёт новую попытку с уникальным `attempt` (lease id).
   Вставка или замена истёкшей записи означает «выполняй»; отсутствие строки —
-  читаем существующую запись и возвращаем её. Так два инстанса не выполнят один
-  ключ одновременно.
-- `Complete` — compare-and-swap: `UPDATE ... WHERE key = $1 AND fingerprint = $2
-  AND in_progress = true`. Если строка не найдена, возвращается ошибка.
-- `Abort` удаляет только свою in-progress запись по key+fingerprint.
+  читаем существующую запись и возвращаем её.
+- `Complete` — compare-and-swap по `key + fingerprint + attempt + in_progress`.
+  Если TTL истёк и другая попытка уже перехватила ключ, старая попытка не сможет
+  завершить чужую запись.
+- `Abort` удаляет только свою in-progress запись по `key + attempt`.
+- `Set-Cookie` и security-заголовки не копируются при replay; `413/408/425/429`
+  и `5xx` не кешируются на весь TTL.
+- Очистка `Abort`/`Complete` ограничена `IdempotencyConfig.CleanupTimeout`, чтобы
+  недоступная БД не удерживала запрос.
 - Время истечения считается по `now()` базы, а не по часам приложения, чтобы
   TTL был согласован между инстансами.
 - `DeleteExpired(ctx, limit)` удаляет пачками истёкшие записи.
   `PurgeExpired(ctx, batchSize)` повторяет пачки до опустошения или отмены
   контекста. Фоновый worker не запускается: очистка вызывается
   maintenance-командой (`make idempotency-cleanup`) или cron-задачей приложения.
-- `Schema` содержит эталонный DDL. Демо добавляет его миграцией
-  `00002_create_idempotency.sql`; в клиентском приложении таблица создаётся
-  собственной миграцией с уникальной версией.
+- Единственный источник DDL — миграция приложения
+  `00002_create_idempotency.sql` + `00003_idempotency_attempt.sql`. Экспортируемой
+  копии `Schema` в пакете нет: приложение владеет схемой.
 
 ## Подключение
 

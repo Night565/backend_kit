@@ -30,6 +30,13 @@ func newSubmitRateLimit(cfg RateLimitConfig) (func(http.Handler) http.Handler, e
 	}
 
 	limiter := cfg.Limiter
+	if limiter == nil && cfg.LimiterFactory != nil {
+		created, err := cfg.LimiterFactory("forms_submit", rule.PerMinute, rule.Burst)
+		if err != nil {
+			return nil, fmt.Errorf("httpapi: create submit rate limiter: %w", err)
+		}
+		limiter = created
+	}
 	if limiter == nil {
 		memory, err := httpx.NewMemoryRateLimiter(httpx.RateLimitConfig{
 			Rate:  rate.Limit(float64(rule.PerMinute) / 60),

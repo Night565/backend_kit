@@ -111,6 +111,25 @@ func (r *sessionRepository) DeleteOwned(ctx context.Context, id, userID uuid.UUI
 	return tag.RowsAffected() > 0, nil
 }
 
+func (r *sessionRepository) DeleteExcess(ctx context.Context, userID uuid.UUID, keep int) error {
+	if keep <= 0 {
+		return nil
+	}
+	_, err := r.db.Exec(ctx, `
+		DELETE FROM auth_sessions
+		WHERE id IN (
+			SELECT id
+			FROM auth_sessions
+			WHERE user_id = $1
+			ORDER BY created_at DESC, id DESC
+			OFFSET $2
+		)`, userID, keep)
+	if err != nil {
+		return fmt.Errorf("postgres: delete excess sessions: %w", err)
+	}
+	return nil
+}
+
 func (r *sessionRepository) PurgeExpired(ctx context.Context, before time.Time, limit int) (int, error) {
 	tag, err := r.db.Exec(ctx, `
 		DELETE FROM auth_sessions

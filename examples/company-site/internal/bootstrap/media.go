@@ -7,13 +7,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Night565/backend_kit/core/clock"
+	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/modules/access"
 	"github.com/Night565/backend_kit/modules/media"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewMediaModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, accessModule *access.Module) (*media.Module, error) {
+func NewMediaModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, accessModule *access.Module, limiterFactory httpx.RateLimiterFactory) (*media.Module, error) {
 	if clk == nil {
 		clk = clock.New()
 	}
@@ -35,7 +36,8 @@ func NewMediaModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool,
 			Domain:  cfg.Auth.Cookie.Domain,
 		},
 		RateLimit: media.RateLimitConfig{
-			Disable: cfg.Media.RateLimit.Disable,
+			Disable:        cfg.Media.RateLimit.Disable,
+			LimiterFactory: limiterFactory,
 			Upload: media.RateLimitRule{
 				PerMinute: cfg.Media.RateLimit.Upload.PerMinute,
 				Burst:     cfg.Media.RateLimit.Upload.Burst,

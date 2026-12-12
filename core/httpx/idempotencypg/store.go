@@ -2,6 +2,8 @@ package idempotencypg
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,21 +18,6 @@ import (
 )
 
 const DefaultTable = "http_idempotency"
-
-const Schema = `
-CREATE TABLE IF NOT EXISTS http_idempotency (
-    key text PRIMARY KEY,
-    fingerprint text NOT NULL,
-    in_progress boolean NOT NULL,
-    status integer,
-    header jsonb,
-    body bytea,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    expires_at timestamptz NOT NULL
-);
-CREATE INDEX IF NOT EXISTS http_idempotency_expires_at_idx
-    ON http_idempotency (expires_at);
-`
 
 type Config struct {
 	Table string
@@ -56,20 +43,26 @@ func New(db database.DBTX, cfg Config) (*Store, error) {
 }
 
 func (s *Store) Begin(ctx context.Context, key, fingerprint string, ttl time.Duration) (httpx.IdempotencyRecord, bool, error) {
+	attempt, err := newAttemptID()
+	if err != nil {
+		return httpx.IdempotencyRecord{}, false, err
+	}
+
 	query := s.query(`
-INSERT INTO %s (key, fingerprint, in_progress, expires_at)
-VALUES ($1, $2, true, now() + ($3::double precision * interval '1 second'))
+INSERT INTO %s (key, fingerprint, attempt, in_progress, expires_at)
+VALUES ($1, $2, $3, true, now() + ($4::double precision * interval '1 second'))
 ON CONFLICT (key) DO UPDATE SET
     fingerprint = EXCLUDED.fingerprint,
+    attempt = EXCLUDED.attempt,
     in_progress = true,
     status = NULL,
     header = NULL,
     body = NULL,
     expires_at = EXCLUDED.expires_at
 WHERE %s.expires_at <= now()
-RETURNING fingerprint, in_progress, status, header, body, expires_at`)
+RETURNING fingerprint, attempt, in_progress, status, header, body, expires_at`)
 
-	record, err := scanRecord(s.db.QueryRow(ctx, query, key, fingerprint, ttl.Seconds()))
+	record, err := scanRecord(s.db.QueryRow(ctx, query, key, fingerprint, attempt, ttl.Seconds()))
 	if err == nil {
 		return record, true, nil
 	}
@@ -93,13 +86,13 @@ func (s *Store) Complete(ctx context.Context, key string, record httpx.Idempoten
 	query := s.query(`
 UPDATE %s
 SET in_progress = false,
-    status = $3,
-    header = $4::jsonb,
-    body = $5,
-    expires_at = now() + ($6::double precision * interval '1 second')
-WHERE key = $1 AND fingerprint = $2 AND in_progress = true`)
+    status = $4,
+    header = $5::jsonb,
+    body = $6,
+    expires_at = now() + ($7::double precision * interval '1 second')
+WHERE key = $1 AND fingerprint = $2 AND attempt = $3 AND in_progress = true`)
 
-	tag, err := s.db.Exec(ctx, query, key, record.Fingerprint, record.Status, string(header), record.Body, ttl.Seconds())
+	tag, err := s.db.Exec(ctx, query, key, record.Fingerprint, record.Attempt, record.Status, string(header), record.Body, ttl.Seconds())
 	if err != nil {
 		return fmt.Errorf("idempotencypg: complete: %w", err)
 	}
@@ -109,9 +102,9 @@ WHERE key = $1 AND fingerprint = $2 AND in_progress = true`)
 	return nil
 }
 
-func (s *Store) Abort(ctx context.Context, key, fingerprint string) error {
-	query := s.query(`DELETE FROM %s WHERE key = $1 AND fingerprint = $2 AND in_progress = true`)
-	if _, err := s.db.Exec(ctx, query, key, fingerprint); err != nil {
+func (s *Store) Abort(ctx context.Context, key, attempt string) error {
+	query := s.query(`DELETE FROM %s WHERE key = $1 AND attempt = $2 AND in_progress = true`)
+	if _, err := s.db.Exec(ctx, query, key, attempt); err != nil {
 		return fmt.Errorf("idempotencypg: abort: %w", err)
 	}
 	return nil
@@ -154,7 +147,7 @@ func (s *Store) PurgeExpired(ctx context.Context, batchSize int) (int64, error) 
 }
 
 func (s *Store) get(ctx context.Context, key string) (httpx.IdempotencyRecord, error) {
-	query := s.query(`SELECT fingerprint, in_progress, status, header, body, expires_at FROM %s WHERE key = $1`)
+	query := s.query(`SELECT fingerprint, attempt, in_progress, status, header, body, expires_at FROM %s WHERE key = $1`)
 	record, err := scanRecord(s.db.QueryRow(ctx, query, key))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -184,6 +177,7 @@ func scanRecord(row pgx.Row) (httpx.IdempotencyRecord, error) {
 
 	if err := row.Scan(
 		&record.Fingerprint,
+		&record.Attempt,
 		&record.InProgress,
 		&status,
 		&headerRaw,
@@ -205,6 +199,14 @@ func scanRecord(row pgx.Row) (httpx.IdempotencyRecord, error) {
 		record.Body = append([]byte(nil), body...)
 	}
 	return record, nil
+}
+
+func newAttemptID() (string, error) {
+	var buffer [16]byte
+	if _, err := rand.Read(buffer[:]); err != nil {
+		return "", fmt.Errorf("idempotencypg: generate attempt: %w", err)
+	}
+	return hex.EncodeToString(buffer[:]), nil
 }
 
 func validTableName(table string) bool {

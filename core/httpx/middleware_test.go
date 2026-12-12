@@ -137,7 +137,7 @@ func TestAccessLog(t *testing.T) {
 	if record["status"] != float64(http.StatusCreated) {
 		t.Fatalf("status = %v", record["status"])
 	}
-	if record["remote_ip"] != "192.0.2.10" {
+	if record["remote_ip"] != "[REDACTED]" {
 		t.Fatalf("remote_ip = %v", record["remote_ip"])
 	}
 	if strings.Contains(logs.String(), "super-secret") {

@@ -41,12 +41,7 @@ func (s Secret) MarshalYAML() (any, error) {
 }
 
 func (s *Secret) UnmarshalYAML(node *yaml.Node) error {
-	var raw string
-	if err := node.Decode(&raw); err != nil {
-		return err
-	}
-	*s = Secret(raw)
-	return nil
+	return fmt.Errorf("config: secret must be provided through an environment variable")
 }
 
 func SecretFromEnv(name string) (Secret, error) {

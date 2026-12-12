@@ -1,4 +1,4 @@
-package catalog
+package domain
 
 import (
 	"fmt"
@@ -29,6 +29,43 @@ var (
 	attributeKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 )
 
+type OptionValue struct {
+	Value string `json:"value"`
+	Title string `json:"title"`
+}
+
+type OptionDefinition struct {
+	Key    string        `json:"key"`
+	Title  string        `json:"title"`
+	Values []OptionValue `json:"values"`
+}
+
+type AttributeType string
+
+const (
+	AttributeString  AttributeType = "string"
+	AttributeNumber  AttributeType = "number"
+	AttributeBoolean AttributeType = "boolean"
+	AttributeEnum    AttributeType = "enum"
+)
+
+type AttributeDefinition struct {
+	Key       string        `json:"key"`
+	Title     string        `json:"title"`
+	Type      AttributeType `json:"type"`
+	Required  bool          `json:"required,omitempty"`
+	Values    []string      `json:"values,omitempty"`
+	Min       *float64      `json:"min,omitempty"`
+	Max       *float64      `json:"max,omitempty"`
+	MaxLength int           `json:"max_length,omitempty"`
+	Unit      string        `json:"unit,omitempty"`
+}
+
+type Schema struct {
+	Options    []OptionDefinition    `json:"options"`
+	Attributes []AttributeDefinition `json:"attributes"`
+}
+
 type schemaFieldError struct {
 	Field string
 	Code  string
@@ -41,7 +78,7 @@ func (e *schemaFieldError) Error() string {
 	return e.Field + ": " + e.Code
 }
 
-func normalizeSchema(schema Schema) (Schema, error) {
+func NormalizeSchema(schema Schema) (Schema, error) {
 	if len(schema.Options) > MaxSchemaOptions {
 		return Schema{}, &schemaFieldError{Field: "options", Code: "max"}
 	}

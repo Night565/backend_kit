@@ -4,14 +4,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Night565/backend_kit/modules/catalog/internal/domain"
 )
 
 const (
-	PermissionCategoryRead   = "catalog.category.read"
-	PermissionCategoryManage = "catalog.category.manage"
+	PermissionCategoryRead   = domain.PermissionCategoryRead
+	PermissionCategoryManage = domain.PermissionCategoryManage
 
-	PermissionProductRead   = "catalog.product.read"
-	PermissionProductManage = "catalog.product.manage"
+	PermissionProductRead   = domain.PermissionProductRead
+	PermissionProductManage = domain.PermissionProductManage
 )
 
 const (
@@ -28,42 +30,19 @@ const (
 	SitemapKindCategory = "category"
 )
 
-type OptionValue struct {
-	Value string `json:"value"`
-	Title string `json:"title"`
-}
-
-type OptionDefinition struct {
-	Key    string        `json:"key"`
-	Title  string        `json:"title"`
-	Values []OptionValue `json:"values"`
-}
-
-type AttributeType string
+type OptionValue = domain.OptionValue
+type OptionDefinition = domain.OptionDefinition
+type AttributeType = domain.AttributeType
 
 const (
-	AttributeString  AttributeType = "string"
-	AttributeNumber  AttributeType = "number"
-	AttributeBoolean AttributeType = "boolean"
-	AttributeEnum    AttributeType = "enum"
+	AttributeString  = domain.AttributeString
+	AttributeNumber  = domain.AttributeNumber
+	AttributeBoolean = domain.AttributeBoolean
+	AttributeEnum    = domain.AttributeEnum
 )
 
-type AttributeDefinition struct {
-	Key       string        `json:"key"`
-	Title     string        `json:"title"`
-	Type      AttributeType `json:"type"`
-	Required  bool          `json:"required,omitempty"`
-	Values    []string      `json:"values,omitempty"`
-	Min       *float64      `json:"min,omitempty"`
-	Max       *float64      `json:"max,omitempty"`
-	MaxLength int           `json:"max_length,omitempty"`
-	Unit      string        `json:"unit,omitempty"`
-}
-
-type Schema struct {
-	Options    []OptionDefinition    `json:"options"`
-	Attributes []AttributeDefinition `json:"attributes"`
-}
+type AttributeDefinition = domain.AttributeDefinition
+type Schema = domain.Schema
 
 type SitemapRef struct {
 	Kind      string

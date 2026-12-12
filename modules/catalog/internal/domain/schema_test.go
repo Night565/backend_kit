@@ -1,4 +1,4 @@
-package catalog
+package domain
 
 import (
 	"math"
@@ -25,9 +25,9 @@ func TestNormalizeSchema(t *testing.T) {
 		},
 	}
 
-	got, err := normalizeSchema(input)
+	got, err := NormalizeSchema(input)
 	if err != nil {
-		t.Fatalf("normalizeSchema() error = %v", err)
+		t.Fatalf("NormalizeSchema() error = %v", err)
 	}
 
 	if len(got.Options) != 1 {
@@ -208,7 +208,7 @@ func TestNormalizeSchemaRejectsInvalid(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if _, err := normalizeSchema(test.schema); err == nil {
+			if _, err := NormalizeSchema(test.schema); err == nil {
 				t.Fatal("expected a schema error")
 			}
 		})
@@ -226,9 +226,9 @@ func TestNormalizeSchemaDeepCopy(t *testing.T) {
 		}},
 	}
 
-	got, err := normalizeSchema(input)
+	got, err := NormalizeSchema(input)
 	if err != nil {
-		t.Fatalf("normalizeSchema() error = %v", err)
+		t.Fatalf("NormalizeSchema() error = %v", err)
 	}
 
 	input.Options[0].Values[0].Value = "white"
@@ -244,9 +244,9 @@ func TestNormalizeSchemaDeepCopy(t *testing.T) {
 }
 
 func TestNormalizeSchemaEmpty(t *testing.T) {
-	got, err := normalizeSchema(Schema{})
+	got, err := NormalizeSchema(Schema{})
 	if err != nil {
-		t.Fatalf("normalizeSchema() error = %v", err)
+		t.Fatalf("NormalizeSchema() error = %v", err)
 	}
 	if got.Options == nil || got.Attributes == nil {
 		t.Fatal("empty slices must not be nil")

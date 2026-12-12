@@ -4,9 +4,9 @@
 общая инфраструктура для backend-части клиентских сайтов.
 
 Текущее состояние: реализованы **Core**, модули **Auth**, **Access**, **Media**,
-**Forms**, **Content**, **SEO** и **Notifications**, демонстрационное приложение
-подтверждает архитектуру компиляцией, тестами и реальным запуском. Следующий
-этап — ecommerce.
+**Forms**, **Content**, **Catalog**, **SEO** и **Notifications**,
+демонстрационное приложение подтверждает архитектуру компиляцией, тестами и
+реальным запуском. Следующий этап — Cart, Orders и Payments.
 
 ## Требования
 
@@ -71,6 +71,7 @@ modules/
   media/        # изображения, варианты, выдача, очистка
   forms/        # динамические формы, заявки, антиспам, очистка
   content/      # страницы, статьи, блоки, публикация, ревизии
+  catalog/      # категории, товары, варианты, цены и витрина
   seo/          # редиректы, sitemap и robots.txt
   notifications/ # email-шаблоны, правила, очередь и SMTP-доставка
 ```
@@ -269,6 +270,51 @@ curl localhost:8080/api/v1/content/public/pages/about
 Очистка истории и архива — `make content-cleanup`. Полный контракт —
 [core/docs/modules/content.md](core/docs/modules/content.md).
 
+## Catalog
+
+Модуль `modules/catalog` смонтирован как `/api/v1/catalog`:
+
+- `GET /public/categories`, `GET /public/categories/{slug}` — видимое дерево
+  категорий;
+- `GET /public/products`, `GET /public/products/{slug}` — опубликованные товары
+  с фильтрами, сортировками и курсором;
+- `GET|POST /categories`, `GET|PUT|DELETE /categories/{id}` — управление
+  категориями;
+- `POST /categories/{id}/unarchive` — возврат категории из архива;
+- `GET|POST /products`, `GET|PUT|DELETE /products/{id}` — управление товарами;
+- `POST /products/{id}/publish|unpublish|unarchive` — жизненный цикл;
+- `GET /schema` — схема опций и атрибутов для админки.
+
+Схема описывается в коде клиентского проекта и передаётся в `catalog.New`.
+Товар — агрегат: опции, варианты, изображения и категории меняются одним `PUT` с
+`If-Match`; отсутствующие варианты архивируются только при явном
+`archive_missing_variants`. Цена хранится на варианте в minor units, валюта одна
+на инсталляцию. Остатков в v1 нет: `available` — ручной флаг, а не склад.
+
+```bash
+# создать категорию (после login и CSRF bootstrap)
+curl -b /tmp/company-cookies \
+  -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -d '{"slug":"clothing","title":"Одежда"}' \
+  localhost:8080/api/v1/catalog/categories
+
+# создать товар
+curl -b /tmp/company-cookies \
+  -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -d '{"slug":"tshirt","title":"Футболка","attributes":{"material":"хлопок"},"options":[{"key":"color","values":["black","white"]}],"variants":[{"sku":"TSHIRT-BLK","option_values":{"color":"black"},"price_amount":199900,"available":true}]}' \
+  localhost:8080/api/v1/catalog/products
+
+# публичное чтение
+curl localhost:8080/api/v1/catalog/public/products/tshirt
+```
+
+События `catalog.product.published`, `catalog.product.scheduled`,
+`catalog.product.unpublished`, `catalog.product.updated` и
+`catalog.*.slug_changed` публикуются после коммита.
+Sitemap получает товары и видимые категории через `SitemapRefs`. Очистка архива —
+`make catalog-cleanup`. Полный контракт —
+[core/docs/modules/catalog.md](core/docs/modules/catalog.md).
+
 ## SEO
 
 Модуль `modules/seo` монтируется как `/api/v1/seo` и закрывает задачи, которые
@@ -422,6 +468,8 @@ router.Use(httpx.Tracing(httpx.TracingConfig{
 | `make media-cleanup` | очистить blob'ы и удалённые ассеты Media |
 | `make forms-cleanup` | очистить спам и удалённые заявки Forms |
 | `make content-cleanup` | обрезать старые ревизии и архивные записи Content |
+| `make catalog-cleanup` | удалить архивные товары и категории Catalog |
+| `make catalog-schema-check` | проверить товары на соответствие схеме Catalog |
 | `make notifications-cleanup` | очистить терминальные доставки Notifications |
 | `make auth-cleanup` | удалить старые reset-токены и истёкшие сессии Auth |
 
@@ -468,6 +516,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 - [Модуль Content](core/docs/modules/content.md)
 - [Модуль SEO](core/docs/modules/seo.md)
 - [Модуль Notifications](core/docs/modules/notifications.md)
+- [Модуль Catalog](core/docs/modules/catalog.md)
 - ADR: [репозиторий и Go](core/docs/decisions/0001-repository-and-go-version.md),
   [HTTP](core/docs/decisions/0002-http-stack.md),
   [БД и миграции](core/docs/decisions/0003-database-and-migrations.md),
@@ -483,6 +532,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [Notifications](core/docs/decisions/0023-notifications.md),
   [Content](core/docs/decisions/0026-content.md),
   [SEO](core/docs/decisions/0027-seo.md),
+  [Catalog](core/docs/decisions/0028-catalog.md),
   [Password reset](core/docs/decisions/0024-password-reset.md),
   [Out-of-order migrations](core/docs/decisions/0025-out-of-order-migrations.md),
   [OpenAPI](core/docs/decisions/0015-openapi-contract.md),

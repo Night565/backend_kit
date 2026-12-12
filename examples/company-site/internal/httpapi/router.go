@@ -28,6 +28,7 @@ type Modules struct {
 	MediaHandler          http.Handler
 	FormsHandler          http.Handler
 	ContentHandler        http.Handler
+	CatalogHandler        http.Handler
 	SEOHandler            http.Handler
 	SEOSitemapHandler     http.Handler
 	SEORobotsHandler      http.Handler
@@ -127,6 +128,9 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	}
 	if modules.ContentHandler != nil {
 		router.Mount("/api/v1/content", modules.ContentHandler)
+	}
+	if modules.CatalogHandler != nil {
+		router.Mount("/api/v1/catalog", modules.CatalogHandler)
 	}
 	if modules.SEOHandler != nil {
 		router.Mount("/api/v1/seo", modules.SEOHandler)

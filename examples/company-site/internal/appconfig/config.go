@@ -105,6 +105,16 @@ type Config struct {
 		ArchivedRetention time.Duration `yaml:"archived_retention" env:"APP_CONTENT_ARCHIVED_RETENTION" validate:"omitempty,gte=0"`
 	} `yaml:"content"`
 
+	Catalog struct {
+		MaxBodyBytes          int64         `yaml:"max_body_bytes" env:"APP_CATALOG_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
+		Currency              string        `yaml:"currency" env:"APP_CATALOG_CURRENCY"`
+		MaxVariantsPerProduct int           `yaml:"max_variants_per_product" env:"APP_CATALOG_MAX_VARIANTS_PER_PRODUCT" validate:"omitempty,gt=0"`
+		MaxImagesPerProduct   int           `yaml:"max_images_per_product" env:"APP_CATALOG_MAX_IMAGES_PER_PRODUCT" validate:"omitempty,gt=0"`
+		MaxAttributesBytes    int           `yaml:"max_attributes_bytes" env:"APP_CATALOG_MAX_ATTRIBUTES_BYTES" validate:"omitempty,gt=0"`
+		MaxCategoryDepth      int           `yaml:"max_category_depth" env:"APP_CATALOG_MAX_CATEGORY_DEPTH" validate:"omitempty,gt=0"`
+		ArchivedRetention     time.Duration `yaml:"archived_retention" env:"APP_CATALOG_ARCHIVED_RETENTION" validate:"omitempty,gte=0"`
+	} `yaml:"catalog"`
+
 	SEO struct {
 		SiteURL        string        `yaml:"site_url" env:"APP_SEO_SITE_URL" validate:"required"`
 		MaxBodyBytes   int64         `yaml:"max_body_bytes" env:"APP_SEO_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
@@ -118,6 +128,10 @@ type Config struct {
 				PagePrefix    string `yaml:"page_prefix"`
 				ArticlePrefix string `yaml:"article_prefix"`
 			} `yaml:"content"`
+			Catalog struct {
+				ProductPrefix  string `yaml:"product_prefix"`
+				CategoryPrefix string `yaml:"category_prefix"`
+			} `yaml:"catalog"`
 		} `yaml:"sitemap"`
 		Robots struct {
 			DisallowAll bool     `yaml:"disallow_all" env:"APP_SEO_ROBOTS_DISALLOW_ALL"`

@@ -26,7 +26,7 @@ func TestNewSEOModule(t *testing.T) {
 		t.Fatalf("NewAccessModule: %v", err)
 	}
 
-	module, err := NewSEOModule(cfg, logger.Nop(), pool, clk, accessModule, nil)
+	module, err := NewSEOModule(cfg, logger.Nop(), pool, clk, accessModule, nil, nil)
 	if err != nil {
 		t.Fatalf("NewSEOModule: %v", err)
 	}

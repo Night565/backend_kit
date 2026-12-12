@@ -82,7 +82,12 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
-	seoModule, err := NewSEOModule(cfg, log, pool, clock.New(), accessModule, contentModule)
+	catalogModule, err := NewCatalogModule(cfg, log, pool, clock.New(), accessModule, bus)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+
+	seoModule, err := NewSEOModule(cfg, log, pool, clock.New(), accessModule, contentModule, catalogModule)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
@@ -119,6 +124,7 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		MediaHandler:          mediaModule.Handler(),
 		FormsHandler:          formsModule.Handler(),
 		ContentHandler:        contentModule.Handler(),
+		CatalogHandler:        catalogModule.Handler(),
 		SEOHandler:            seoModule.Handler(),
 		SEOSitemapHandler:     seoModule.SitemapHandler(),
 		SEORobotsHandler:      seoModule.RobotsHandler(),

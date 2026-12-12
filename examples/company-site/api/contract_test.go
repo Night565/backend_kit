@@ -14,6 +14,7 @@ import (
 	"github.com/Night565/backend_kit/core/logger"
 	"github.com/Night565/backend_kit/modules/access"
 	"github.com/Night565/backend_kit/modules/auth"
+	"github.com/Night565/backend_kit/modules/catalog"
 	"github.com/Night565/backend_kit/modules/content"
 	"github.com/Night565/backend_kit/modules/forms"
 	"github.com/Night565/backend_kit/modules/media"
@@ -138,6 +139,17 @@ func testModules(t *testing.T) httpapi.Modules {
 		t.Fatalf("content.New: %v", err)
 	}
 
+	catalogModule, err := catalog.New(catalog.Config{
+		DB:       pool,
+		Logger:   logger.Nop(),
+		Access:   accessModule,
+		Currency: "RUB",
+		CSRF:     catalog.CSRFConfig{Disable: true},
+	})
+	if err != nil {
+		t.Fatalf("catalog.New: %v", err)
+	}
+
 	notificationsModule, err := notifications.New(notifications.Config{
 		DB:     pool,
 		Logger: logger.Nop(),
@@ -171,6 +183,7 @@ func testModules(t *testing.T) httpapi.Modules {
 		MediaHandler:          mediaModule.Handler(),
 		FormsHandler:          formsModule.Handler(),
 		ContentHandler:        contentModule.Handler(),
+		CatalogHandler:        catalogModule.Handler(),
 		SEOHandler:            seoModule.Handler(),
 		SEOSitemapHandler:     seoModule.SitemapHandler(),
 		SEORobotsHandler:      seoModule.RobotsHandler(),

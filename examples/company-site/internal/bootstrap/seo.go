@@ -11,13 +11,14 @@ import (
 
 	"github.com/Night565/backend_kit/core/clock"
 	"github.com/Night565/backend_kit/modules/access"
+	"github.com/Night565/backend_kit/modules/catalog"
 	"github.com/Night565/backend_kit/modules/content"
 	"github.com/Night565/backend_kit/modules/seo"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewSEOModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, accessModule *access.Module, contentModule *content.Module) (*seo.Module, error) {
+func NewSEOModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, accessModule *access.Module, contentModule *content.Module, catalogModule *catalog.Module) (*seo.Module, error) {
 	if clk == nil {
 		clk = clock.New()
 	}
@@ -41,6 +42,21 @@ func NewSEOModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, c
 			module:        contentModule,
 			pagePrefix:    pagePrefix,
 			articlePrefix: articlePrefix,
+		})
+	}
+	if catalogModule != nil {
+		productPrefix, err := normalizePublicPrefix(cfg.SEO.Sitemap.Catalog.ProductPrefix, "/catalog/")
+		if err != nil {
+			return nil, fmt.Errorf("seo catalog product prefix: %w", err)
+		}
+		categoryPrefix, err := normalizePublicPrefix(cfg.SEO.Sitemap.Catalog.CategoryPrefix, "/catalog/c/")
+		if err != nil {
+			return nil, fmt.Errorf("seo catalog category prefix: %w", err)
+		}
+		sources = append(sources, &catalogSitemapSource{
+			module:         catalogModule,
+			productPrefix:  productPrefix,
+			categoryPrefix: categoryPrefix,
 		})
 	}
 
@@ -122,6 +138,49 @@ func (s *contentSitemapSource) SitemapEntries(ctx context.Context) ([]seo.Sitema
 	}
 }
 
+type catalogSitemapSource struct {
+	module         *catalog.Module
+	productPrefix  string
+	categoryPrefix string
+}
+
+func (s *catalogSitemapSource) SitemapEntries(ctx context.Context) ([]seo.SitemapEntry, error) {
+	entries := make([]seo.SitemapEntry, 0)
+	seenCursors := make(map[string]struct{})
+	cursor := ""
+	for {
+		page, err := s.module.SitemapRefs(ctx, cursor, 500)
+		if err != nil {
+			return nil, fmt.Errorf("catalog sitemap refs: %w", err)
+		}
+		for _, ref := range page.Refs {
+			if ref.NoIndex {
+				continue
+			}
+			prefix := s.productPrefix
+			if ref.Kind == catalog.SitemapKindCategory {
+				prefix = s.categoryPrefix
+			}
+			path, err := joinPublicPath(prefix, ref.Slug)
+			if err != nil {
+				return nil, err
+			}
+			entries = append(entries, seo.SitemapEntry{
+				Path:         path,
+				LastModified: ref.UpdatedAt,
+			})
+		}
+		if page.NextCursor == "" {
+			return entries, nil
+		}
+		if _, exists := seenCursors[page.NextCursor]; exists {
+			return nil, fmt.Errorf("catalog sitemap cursor did not advance")
+		}
+		seenCursors[page.NextCursor] = struct{}{}
+		cursor = page.NextCursor
+	}
+}
+
 func sitemapEntries(values []appconfig.SEOStaticURL) ([]seo.SitemapEntry, error) {
 	entries := make([]seo.SitemapEntry, 0, len(values))
 	for _, value := range values {
@@ -169,7 +228,7 @@ func normalizePublicPrefix(value, fallback string) (string, error) {
 
 func joinPublicPath(prefix, slug string) (string, error) {
 	if strings.TrimSpace(slug) == "" {
-		return "", fmt.Errorf("content slug must not be empty")
+		return "", fmt.Errorf("sitemap slug must not be empty")
 	}
 	if prefix == "/" {
 		return "/" + slug, nil

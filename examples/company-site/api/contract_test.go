@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Night565/backend_kit/core/database"
+	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/core/httpx/prommetrics"
 	"github.com/Night565/backend_kit/core/logger"
 	"github.com/Night565/backend_kit/modules/access"
@@ -22,6 +24,7 @@ import (
 	"github.com/Night565/backend_kit/modules/forms"
 	"github.com/Night565/backend_kit/modules/media"
 	"github.com/Night565/backend_kit/modules/notifications"
+	"github.com/Night565/backend_kit/modules/orders"
 	"github.com/Night565/backend_kit/modules/seo"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
@@ -168,6 +171,22 @@ func testModules(t *testing.T) httpapi.Modules {
 		t.Fatalf("cart.New: %v", err)
 	}
 
+	ordersModule, err := orders.New(orders.Config{
+		DB:               pool,
+		Logger:           logger.Nop(),
+		Access:           accessModule,
+		Cart:             contractOrdersCart{},
+		Catalog:          contractOrdersCatalog{},
+		GuestToken:       func(*http.Request) string { return "" },
+		IdempotencyStore: httpx.NewMemoryIdempotencyStore(),
+		CSRF:             orders.CSRFConfig{Disable: true},
+		RateLimit:        orders.RateLimitConfig{Disable: true},
+		Currency:         "RUB",
+	})
+	if err != nil {
+		t.Fatalf("orders.New: %v", err)
+	}
+
 	notificationsModule, err := notifications.New(notifications.Config{
 		DB:     pool,
 		Logger: logger.Nop(),
@@ -203,6 +222,7 @@ func testModules(t *testing.T) httpapi.Modules {
 		ContentHandler:        contentModule.Handler(),
 		CatalogHandler:        catalogModule.Handler(),
 		CartHandler:           cartModule.Handler(),
+		OrdersHandler:         ordersModule.Handler(),
 		SEOHandler:            seoModule.Handler(),
 		SEOSitemapHandler:     seoModule.SitemapHandler(),
 		SEORobotsHandler:      seoModule.RobotsHandler(),
@@ -247,6 +267,22 @@ func (c contractCartCatalog) Variants(ctx context.Context, ids []uuid.UUID) ([]c
 		})
 	}
 	return result, nil
+}
+
+type contractOrdersCart struct{}
+
+func (contractOrdersCart) CheckoutSnapshot(context.Context, orders.CartIdentity) (orders.CartSnapshot, error) {
+	return orders.CartSnapshot{}, nil
+}
+
+func (contractOrdersCart) Checkout(context.Context, database.DBTX, orders.CartIdentity, int64) (orders.CartCheckout, error) {
+	return orders.CartCheckout{}, nil
+}
+
+type contractOrdersCatalog struct{}
+
+func (contractOrdersCatalog) Variants(context.Context, []uuid.UUID) ([]orders.Variant, error) {
+	return nil, nil
 }
 
 func TestOpenAPISpecIsServed(t *testing.T) {

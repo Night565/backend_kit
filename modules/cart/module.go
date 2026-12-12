@@ -18,8 +18,9 @@ import (
 )
 
 type Module struct {
-	service *application.Service
-	handler *httpapi.Handler
+	service     *application.Service
+	handler     *httpapi.Handler
+	guestCookie string
 }
 
 func New(cfg Config) (*Module, error) {
@@ -82,6 +83,15 @@ func New(cfg Config) (*Module, error) {
 		return nil, fmt.Errorf("cart: rate limit must not be negative")
 	}
 
+	guestCookie := cfg.Cookie.Name
+	if guestCookie == "" {
+		if cfg.Cookie.Secure && cfg.Cookie.Domain == "" {
+			guestCookie = "__Host-cart_token"
+		} else {
+			guestCookie = "cart_token"
+		}
+	}
+
 	store, err := postgres.NewStore(cfg.DB)
 	if err != nil {
 		return nil, fmt.Errorf("cart: %w", err)
@@ -136,7 +146,7 @@ func New(cfg Config) (*Module, error) {
 		return nil, fmt.Errorf("cart: %w", err)
 	}
 
-	return &Module{service: service, handler: handler}, nil
+	return &Module{service: service, handler: handler, guestCookie: guestCookie}, nil
 }
 
 func (m *Module) Handler() http.Handler {

@@ -19,6 +19,9 @@
   происходит только после валидации.
 - Схема: `key` (PK), `fingerprint`, `in_progress`, `status`, `header` (jsonb),
   `body` (bytea), `created_at`, `expires_at`; индекс по `expires_at`.
+- `IdempotencyConfig.KeyFunc` позволяет вывести ключ хранилища из запроса:
+  например, добавить `user:<id>` или хеш гостевого токена. Это не даёт
+  одинаковому клиентскому ключу разных пользователей воспроизвести чужой ответ.
 - `Begin` выполняется одним атомарным запросом:
   `INSERT ... ON CONFLICT (key) DO UPDATE ... WHERE expires_at <= now() RETURNING`.
   Вставка или замена истёкшей записи означает «выполняй»; отсутствие строки —

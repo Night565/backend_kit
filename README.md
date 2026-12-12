@@ -4,9 +4,9 @@
 общая инфраструктура для backend-части клиентских сайтов.
 
 Текущее состояние: реализованы **Core**, модули **Auth**, **Access**, **Media**,
-**Forms**, **Content**, **Catalog**, **Cart**, **SEO** и **Notifications**,
-демонстрационное приложение подтверждает архитектуру компиляцией, тестами и
-реальным запуском. Следующий этап — Orders и Payments.
+**Forms**, **Content**, **Catalog**, **Cart**, **Orders**, **SEO** и
+**Notifications**, демонстрационное приложение подтверждает архитектуру
+компиляцией, тестами и реальным запуском. Следующий этап — Payments.
 
 ## Требования
 
@@ -73,6 +73,7 @@ modules/
   content/      # страницы, статьи, блоки, публикация, ревизии
   catalog/      # категории, товары, варианты, цены и витрина
   cart/         # гостевые и пользовательские корзины, merge и очистка
+  orders/       # checkout, снимки заказа, статусы, оплата и история
   seo/          # редиректы, sitemap и robots.txt
   notifications/ # email-шаблоны, правила, очередь и SMTP-доставка
 ```
@@ -345,9 +346,38 @@ curl -c /tmp/cart-cookies -b /tmp/cart-cookies \
 curl -i -b /tmp/cart-cookies localhost:8080/api/v1/cart
 ```
 
-Мутации защищены CSRF и rate limit. Событие `cart.updated` публикуется после
-коммита. Очистка старых гостевых и пустых корзин — `make cart-cleanup`. Полный
-контракт — [core/docs/modules/cart.md](core/docs/modules/cart.md).
+Мутации защищены CSRF и rate limit. Для Orders модуль публикует
+`CheckoutSnapshot` и `Checkout`, который выполняется в транзакции вызывающей
+стороны. Событие `cart.updated` публикуется после коммита. Очистка старых
+гостевых и пустых корзин — `make cart-cleanup`. Полный контракт —
+[core/docs/modules/cart.md](core/docs/modules/cart.md).
+
+## Orders
+
+Модуль `modules/orders` смонтирован как `/api/v1/orders`:
+
+- `POST /quote` — расчёт текущей корзины и `ETag` для checkout;
+- `POST /` — оформление заказа из Cart, `If-Match` и `Idempotency-Key`;
+- `GET /` — заказы текущего пользователя;
+- `GET /{id}` — заказ владельца;
+- `POST /lookup` — гостевой поиск по номеру и email;
+- `POST /{id}/cancel` — отмена владельцем;
+- `GET|PATCH /admin/...` — список, карточка, статусы и отмена для админа.
+
+Заказ хранит собственный снимок покупателя, адреса, товаров, цен и итогов.
+Checkout перечитывает Catalog, требует совпадения `expected_total_amount` и
+выполняет очистку Cart в одной транзакции с вставкой заказа. Ошибка откатывает
+всё; параллельный checkout получает `412`. Гость получает доступ по номеру
+заказа и email.
+
+Статусы: `pending → confirmed → processing → shipped → completed`, терминальный
+`cancelled`. `payment_status`: `unpaid → paid → refunded`; провайдера оплаты в
+v1 нет, публичный `UpdatePayment` подготовлен для будущего Payments. События
+`orders.order.placed`, `orders.order.status_changed` и
+`orders.order.payment_changed` используются Notifications.
+
+Права: `orders.order.read`, `orders.order.manage`. Полный контракт —
+[core/docs/modules/orders.md](core/docs/modules/orders.md).
 
 ## SEO
 
@@ -553,6 +583,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 - [Модуль Notifications](core/docs/modules/notifications.md)
 - [Модуль Catalog](core/docs/modules/catalog.md)
 - [Модуль Cart](core/docs/modules/cart.md)
+- [Модуль Orders](core/docs/modules/orders.md)
 - ADR: [репозиторий и Go](core/docs/decisions/0001-repository-and-go-version.md),
   [HTTP](core/docs/decisions/0002-http-stack.md),
   [БД и миграции](core/docs/decisions/0003-database-and-migrations.md),
@@ -570,6 +601,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [SEO](core/docs/decisions/0027-seo.md),
   [Catalog](core/docs/decisions/0028-catalog.md),
   [Cart](core/docs/decisions/0029-cart.md),
+  [Orders](core/docs/decisions/0030-orders.md),
   [Password reset](core/docs/decisions/0024-password-reset.md),
   [Out-of-order migrations](core/docs/decisions/0025-out-of-order-migrations.md),
   [OpenAPI](core/docs/decisions/0015-openapi-contract.md),

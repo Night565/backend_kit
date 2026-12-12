@@ -9,7 +9,8 @@ info:
     Media image uploads, Forms submissions, Content pages and articles,
     Catalog products and categories, Notifications email delivery, and SEO
     redirects, sitemap and robots. Cart covers guest and authenticated shopping
-    carts on top of Catalog variants.
+    carts on top of Catalog variants. Orders covers checkout, customer orders
+    and admin order management.
     Idempotency is demonstrated by the demo but is not part of the Auth API.
 servers:
   - url: http://localhost:8080
@@ -37,6 +38,8 @@ tags:
     description: Product catalog, categories, variants and options
   - name: cart
     description: Guest and authenticated shopping carts
+  - name: orders
+    description: Checkout, customer orders and admin order management
 paths:
   /api/v1/ping:
     get:
@@ -3823,6 +3826,300 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/v1/orders/quote:
+    post:
+      tags: [orders]
+      operationId: ordersQuote
+      summary: Quote the current cart
+      security:
+        - authSession: []
+        - cartToken: []
+        - {}
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shipping_method]
+              properties:
+                shipping_method:
+                  type: string
+                  enum: [pickup, delivery]
+      responses:
+        "200":
+          description: Current cart quote
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/orders:
+    post:
+      tags: [orders]
+      operationId: ordersCheckout
+      summary: Place an order from the current cart
+      security:
+        - authSession: []
+        - cartToken: []
+        - {}
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer, shipping, expected_total_amount]
+      responses:
+        "201":
+          description: Order placed
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    get:
+      tags: [orders]
+      operationId: ordersListMine
+      summary: List the current user's orders
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: User orders
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/orders/lookup:
+    post:
+      tags: [orders]
+      operationId: ordersLookup
+      summary: Look up a guest order by number and email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [number, email]
+      responses:
+        "200":
+          description: Order found
+          content:
+            application/json:
+              schema:
+                type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/orders/{orderID}:
+    get:
+      tags: [orders]
+      operationId: ordersGetMine
+      summary: Read an order owned by the current user
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/OrderID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Order
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+        "304":
+          description: The client representation is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/orders/{orderID}/cancel:
+    post:
+      tags: [orders]
+      operationId: ordersCancelMine
+      summary: Cancel an order
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/OrderID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Cancelled order
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/orders/admin:
+    get:
+      tags: [orders]
+      operationId: ordersAdminList
+      summary: List all orders
+      description: Requires orders.order.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: All orders
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/orders/admin/{orderID}:
+    get:
+      tags: [orders]
+      operationId: ordersAdminGet
+      summary: Read any order with history
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/OrderID"
+      responses:
+        "200":
+          description: Order with history
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    patch:
+      tags: [orders]
+      operationId: ordersAdminUpdate
+      summary: Change order or payment status
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/OrderID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Updated order
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/orders/admin/{orderID}/cancel:
+    post:
+      tags: [orders]
+      operationId: ordersAdminCancel
+      summary: Cancel an order as an administrator
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/OrderID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Cancelled order
+          content:
+            application/json:
+              schema:
+                type: object
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   headers:
     XRequestId:
@@ -3873,6 +4170,19 @@ components:
       schema:
         type: string
         format: uuid
+    OrderID:
+      name: orderID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
     IfMatch:
       name: If-Match
       in: header

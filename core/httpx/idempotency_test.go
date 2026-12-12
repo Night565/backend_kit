@@ -296,3 +296,36 @@ func TestIdempotencyObservesOutcomes(t *testing.T) {
 		t.Fatalf("outcomes = %v", outcomes)
 	}
 }
+
+func TestIdempotencyKeyFuncScopesKeys(t *testing.T) {
+	handler := newIdempotentHandler(t, httpx.IdempotencyConfig{
+		Store:      httpx.NewMemoryIdempotencyStore(),
+		RequireKey: true,
+		KeyFunc: func(r *http.Request, key string) string {
+			return r.Header.Get("X-Scope") + ":" + key
+		},
+	})
+
+	first := idempotentRequest("key-1", `{"amount":10}`)
+	first.Header.Set("X-Scope", "user-a")
+	handler.handler.ServeHTTP(httptest.NewRecorder(), first)
+
+	second := idempotentRequest("key-1", `{"amount":10}`)
+	second.Header.Set("X-Scope", "user-b")
+	handler.handler.ServeHTTP(httptest.NewRecorder(), second)
+
+	if handler.calls.Load() != 2 {
+		t.Fatalf("handler calls = %d, want 2", handler.calls.Load())
+	}
+
+	replay := idempotentRequest("key-1", `{"amount":10}`)
+	replay.Header.Set("X-Scope", "user-a")
+	recorder := httptest.NewRecorder()
+	handler.handler.ServeHTTP(recorder, replay)
+	if recorder.Header().Get(httpx.IdempotencyReplayHeader) != "true" {
+		t.Fatal("scoped replay header is missing")
+	}
+	if handler.calls.Load() != 2 {
+		t.Fatalf("handler calls after replay = %d", handler.calls.Load())
+	}
+}

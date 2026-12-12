@@ -26,6 +26,10 @@ func NewStore(pool *pgxpool.Pool) (*Store, error) {
 	}, nil
 }
 
+func NewStoreWithDB(db database.DBTX) *Store {
+	return &Store{db: db}
+}
+
 func (s *Store) Carts() ports.CartRepository {
 	return &cartRepository{db: s.db}
 }

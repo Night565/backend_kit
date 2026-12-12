@@ -112,6 +112,25 @@ cart:
       per_minute: 60
       burst: 20
 
+orders:
+  max_body_bytes: 32768
+  currency: RUB
+  delivery_amount: 0
+  max_items: 200
+  idempotency_ttl: 24h
+  rate_limit:
+    disable: false
+    fail_closed: false
+    checkout:
+      per_minute: 10
+      burst: 5
+    quote:
+      per_minute: 30
+      burst: 10
+    lookup:
+      per_minute: 5
+      burst: 5
+
 seo:
   site_url: "http://localhost:3000"
   max_body_bytes: 65536

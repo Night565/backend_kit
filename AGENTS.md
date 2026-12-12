@@ -11,8 +11,8 @@
 - Один Go-модуль, один репозиторий. Модули — пакетные наборы внутри него.
 - Архитектура: модульный монолит + Clean Architecture + прагматичный CQRS.
 - Go 1.26+ (toolchain 1.26.12), PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
-- Текущее состояние: готовы Core, модули Auth, Access, Media, Forms, Content и
-  Notifications, демо `examples/company-site`. Следующий этап — SEO и ecommerce.
+- Текущее состояние: готовы Core, модули Auth, Access, Media, Forms, Content,
+  SEO и Notifications, демо `examples/company-site`. Следующий этап — ecommerce.
   Публичный API модулей ещё не стабилизирован (`v0.x`).
 
 Подробности: `README.md`, `core/docs/architecture/overview.md`,
@@ -74,6 +74,14 @@ core/                # технические примитивы, без биз�
   events/            # синхронный in-process bus
   migrations/        # goose runner
   docs/              # архитектура, ADR, правила модулей
+modules/
+  auth/              # регистрация, вход, сессии, CSRF, роли
+  access/            # permissions и роли
+  media/             # изображения и варианты
+  forms/             # формы и заявки
+  content/           # страницы, статьи, публикация, ревизии
+  seo/               # redirects, sitemap, robots
+  notifications/     # email-шаблоны, правила, доставка
 examples/company-site/  # демо: composition root, роутер, миграция, CLI
 ```
 

@@ -105,6 +105,30 @@ type Config struct {
 		ArchivedRetention time.Duration `yaml:"archived_retention" env:"APP_CONTENT_ARCHIVED_RETENTION" validate:"omitempty,gte=0"`
 	} `yaml:"content"`
 
+	SEO struct {
+		SiteURL        string        `yaml:"site_url" env:"APP_SEO_SITE_URL" validate:"required"`
+		MaxBodyBytes   int64         `yaml:"max_body_bytes" env:"APP_SEO_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
+		RobotsCacheTTL time.Duration `yaml:"robots_cache_ttl" env:"APP_SEO_ROBOTS_CACHE_TTL" validate:"omitempty,gt=0"`
+		Sitemap        struct {
+			CacheTTL   time.Duration  `yaml:"cache_ttl" env:"APP_SEO_SITEMAP_CACHE_TTL" validate:"omitempty,gt=0"`
+			StaleTTL   time.Duration  `yaml:"stale_ttl" env:"APP_SEO_SITEMAP_STALE_TTL" validate:"omitempty,gte=0"`
+			MaxEntries int            `yaml:"max_entries" env:"APP_SEO_SITEMAP_MAX_ENTRIES" validate:"omitempty,gt=0"`
+			Static     []SEOStaticURL `yaml:"static"`
+			Content    struct {
+				PagePrefix    string `yaml:"page_prefix"`
+				ArticlePrefix string `yaml:"article_prefix"`
+			} `yaml:"content"`
+		} `yaml:"sitemap"`
+		Robots struct {
+			DisallowAll bool     `yaml:"disallow_all" env:"APP_SEO_ROBOTS_DISALLOW_ALL"`
+			UserAgent   string   `yaml:"user_agent" env:"APP_SEO_ROBOTS_USER_AGENT"`
+			Allow       []string `yaml:"allow"`
+			Disallow    []string `yaml:"disallow"`
+			CrawlDelay  int      `yaml:"crawl_delay" env:"APP_SEO_ROBOTS_CRAWL_DELAY"`
+			Host        string   `yaml:"host" env:"APP_SEO_ROBOTS_HOST"`
+		} `yaml:"robots"`
+	} `yaml:"seo"`
+
 	Notifications struct {
 		Enabled      bool          `yaml:"enabled" env:"APP_NOTIFICATIONS_ENABLED"`
 		From         string        `yaml:"from" env:"APP_NOTIFICATIONS_FROM"`
@@ -143,6 +167,13 @@ type Config struct {
 type AuthRule struct {
 	PerMinute int `yaml:"per_minute"`
 	Burst     int `yaml:"burst"`
+}
+
+type SEOStaticURL struct {
+	Path         string  `yaml:"path"`
+	LastModified string  `yaml:"last_modified"`
+	ChangeFreq   string  `yaml:"changefreq"`
+	Priority     float64 `yaml:"priority"`
 }
 
 func Load() (*Config, error) {

@@ -22,13 +22,17 @@ import (
 )
 
 type Modules struct {
-	AuthHandler          http.Handler
-	AuthMiddleware       func(http.Handler) http.Handler
-	AccessHandler        http.Handler
-	MediaHandler         http.Handler
-	FormsHandler         http.Handler
-	ContentHandler       http.Handler
-	NotificationsHandler http.Handler
+	AuthHandler           http.Handler
+	AuthMiddleware        func(http.Handler) http.Handler
+	AccessHandler         http.Handler
+	MediaHandler          http.Handler
+	FormsHandler          http.Handler
+	ContentHandler        http.Handler
+	SEOHandler            http.Handler
+	SEOSitemapHandler     http.Handler
+	SEORobotsHandler      http.Handler
+	SEORedirectMiddleware func(http.Handler) http.Handler
+	NotificationsHandler  http.Handler
 }
 
 func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metrics *prommetrics.Metrics, limiter httpx.RateLimiter, modules Modules) (http.Handler, error) {
@@ -69,6 +73,9 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 		}
 		router.Use(cors)
 	}
+	if modules.SEORedirectMiddleware != nil {
+		router.Use(modules.SEORedirectMiddleware)
+	}
 	if modules.AuthMiddleware != nil {
 		router.Use(modules.AuthMiddleware)
 	}
@@ -77,6 +84,13 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 		router.Get("/metrics", metrics.Handler().ServeHTTP)
 	}
 	router.Get("/openapi.yaml", openAPISpecHandler)
+	if modules.SEOSitemapHandler != nil {
+		router.Method(http.MethodGet, "/sitemap.xml", modules.SEOSitemapHandler)
+		router.Method(http.MethodGet, "/sitemap-{part}.xml", modules.SEOSitemapHandler)
+	}
+	if modules.SEORobotsHandler != nil {
+		router.Method(http.MethodGet, "/robots.txt", modules.SEORobotsHandler)
+	}
 
 	router.Mount("/", httpx.Health(httpx.Check{
 		Name:    "postgres",
@@ -113,6 +127,9 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	}
 	if modules.ContentHandler != nil {
 		router.Mount("/api/v1/content", modules.ContentHandler)
+	}
+	if modules.SEOHandler != nil {
+		router.Mount("/api/v1/seo", modules.SEOHandler)
 	}
 	if modules.NotificationsHandler != nil {
 		router.Mount("/api/v1/notifications", modules.NotificationsHandler)

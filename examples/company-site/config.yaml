@@ -89,6 +89,31 @@ content:
   revisions_per_entry: 50
   archived_retention: 0s
 
+seo:
+  site_url: "http://localhost:3000"
+  max_body_bytes: 65536
+  robots_cache_ttl: 1h
+  sitemap:
+    cache_ttl: 5m
+    stale_ttl: 1h
+    max_entries: 100000
+    static:
+      - path: "/"
+        changefreq: daily
+        priority: 1.0
+    content:
+      page_prefix: "/"
+      article_prefix: "/news/"
+  robots:
+    disallow_all: false
+    user_agent: "*"
+    allow: []
+    disallow:
+      - /api/
+      - /admin/
+    crawl_delay: 0
+    host: ""
+
 notifications:
   enabled: false
   from: "no-reply@example.com"

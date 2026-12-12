@@ -492,6 +492,56 @@ func (s *Service) ListPublished(ctx context.Context, in ListPublishedInput) (Lis
 	return result, nil
 }
 
+const (
+	DefaultPublishedRefsLimit = 200
+	MaxPublishedRefsLimit     = 500
+)
+
+type PublishedRefsInput struct {
+	Limit  int
+	Cursor string
+}
+
+type PublishedRefsResult struct {
+	Refs       []ports.PublishedRef
+	NextCursor string
+}
+
+func (s *Service) PublishedRefs(ctx context.Context, in PublishedRefsInput) (PublishedRefsResult, error) {
+	limit := in.Limit
+	if limit <= 0 {
+		limit = DefaultPublishedRefsLimit
+	}
+	if limit > MaxPublishedRefsLimit {
+		limit = MaxPublishedRefsLimit
+	}
+
+	filter := ports.PublishedRefFilter{
+		Now:   s.clock.Now().UTC(),
+		Limit: limit + 1,
+	}
+	if in.Cursor != "" {
+		cursor, err := decodePublishedCursor(in.Cursor)
+		if err != nil {
+			return PublishedRefsResult{}, apperrors.Validation(apperrors.Detail{Field: "cursor", Code: "invalid"})
+		}
+		filter.Cursor = cursor
+	}
+
+	refs, err := s.store.Entries().ListPublishedRefs(ctx, filter)
+	if err != nil {
+		return PublishedRefsResult{}, mapEntryStoreError(err)
+	}
+
+	result := PublishedRefsResult{Refs: refs}
+	if len(refs) > limit {
+		result.Refs = refs[:limit]
+		last := result.Refs[len(result.Refs)-1]
+		result.NextCursor = encodeTimeCursor(last.PublishedAt, last.EntryID)
+	}
+	return result, nil
+}
+
 func (s *Service) GetPublished(ctx context.Context, entryType domain.EntryType, slug string) (domain.PublishedEntry, error) {
 	normalized, err := domain.NormalizeSlug(slug)
 	if err != nil {

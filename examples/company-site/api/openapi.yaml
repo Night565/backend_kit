@@ -6,9 +6,9 @@ info:
     Demo API of the Studio Backend Kit. The example shows the shared response
     envelope, the error contract, health endpoints, Prometheus metrics and the
     Auth module (cookies, CSRF, sessions, password reset), Access permissions,
-    Media image uploads, Forms submissions, Content pages and articles, and
-    Notifications email delivery. Idempotency is demonstrated by the demo but is
-    not part of the Auth API.
+    Media image uploads, Forms submissions, Content pages and articles,
+    Notifications email delivery, and SEO redirects, sitemap and robots.
+    Idempotency is demonstrated by the demo but is not part of the Auth API.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -29,6 +29,8 @@ tags:
     description: Pages, articles, revisions and publishing
   - name: notifications
     description: Email templates, notification rules and the delivery queue
+  - name: seo
+    description: Redirects, sitemap and robots for search engines
 paths:
   /api/v1/ping:
     get:
@@ -1669,6 +1671,349 @@ paths:
           $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/v1/seo/redirects:
+    get:
+      tags: [seo]
+      operationId: seoListRedirects
+      summary: List SEO redirects
+      description: Requires seo.redirect.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+        - $ref: "#/components/parameters/SeoRedirectEnabled"
+        - $ref: "#/components/parameters/SeoRedirectMatchType"
+        - $ref: "#/components/parameters/SeoRedirectQuery"
+      responses:
+        "200":
+          description: Redirect list
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeoRedirectListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [seo]
+      operationId: seoCreateRedirect
+      summary: Create an SEO redirect
+      description: Requires seo.redirect.manage.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SeoRedirectRequest"
+      responses:
+        "201":
+          description: Created redirect
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeoRedirectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/seo/redirects/{redirectID}:
+    get:
+      tags: [seo]
+      operationId: seoGetRedirect
+      summary: Read an SEO redirect
+      description: Requires seo.redirect.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/RedirectID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Redirect
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeoRedirectResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [seo]
+      operationId: seoUpdateRedirect
+      summary: Replace an SEO redirect
+      description: Requires seo.redirect.manage and If-Match.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/RedirectID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SeoRedirectRequest"
+      responses:
+        "200":
+          description: Updated redirect
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeoRedirectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [seo]
+      operationId: seoDeleteRedirect
+      summary: Delete an SEO redirect
+      description: Requires seo.redirect.manage and If-Match.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/RedirectID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Redirect deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/seo/resolve:
+    get:
+      tags: [seo]
+      operationId: seoResolveRedirect
+      summary: Resolve a redirect for a path
+      description: Public lookup for headless frontends. A missing rule returns a null redirect.
+      parameters:
+        - $ref: "#/components/parameters/SeoPath"
+      responses:
+        "200":
+          description: Redirect lookup result
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeoResolveResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/seo/sitemap.xml:
+    get:
+      tags: [seo]
+      operationId: seoApiSitemap
+      summary: Sitemap index or sitemap
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Sitemap XML
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/xml:
+              schema:
+                type: string
+        "304":
+          description: The client cache is still valid
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/seo/sitemap-{part}.xml:
+    get:
+      tags: [seo]
+      operationId: seoApiSitemapPart
+      summary: Sitemap part
+      parameters:
+        - $ref: "#/components/parameters/SitemapPart"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Sitemap part XML
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/xml:
+              schema:
+                type: string
+        "304":
+          description: The client cache is still valid
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/seo/robots.txt:
+    get:
+      tags: [seo]
+      operationId: seoApiRobots
+      summary: robots.txt
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: robots.txt
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            text/plain:
+              schema:
+                type: string
+        "304":
+          description: The client cache is still valid
+  /sitemap.xml:
+    get:
+      tags: [seo]
+      operationId: seoSitemap
+      summary: Sitemap index or sitemap
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Sitemap XML
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/xml:
+              schema:
+                type: string
+        "304":
+          description: The client cache is still valid
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /sitemap-{part}.xml:
+    get:
+      tags: [seo]
+      operationId: seoSitemapPart
+      summary: Sitemap part
+      parameters:
+        - $ref: "#/components/parameters/SitemapPart"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Sitemap part XML
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/xml:
+              schema:
+                type: string
+        "304":
+          description: The client cache is still valid
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /robots.txt:
+    get:
+      tags: [seo]
+      operationId: seoRobots
+      summary: robots.txt
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: robots.txt
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            text/plain:
+              schema:
+                type: string
+        "304":
+          description: The client cache is still valid
   /health/live:
     get:
       tags: [system]
@@ -2807,6 +3152,48 @@ components:
       description: Only for articles.
       schema:
         type: boolean
+    RedirectID:
+      name: redirectID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SeoPath:
+      name: path
+      in: query
+      required: true
+      description: Root-relative request path without query or fragment.
+      schema:
+        type: string
+        pattern: '^/'
+        maxLength: 2048
+        example: /old-page
+    SeoRedirectEnabled:
+      name: enabled
+      in: query
+      schema:
+        type: boolean
+    SeoRedirectMatchType:
+      name: match_type
+      in: query
+      schema:
+        type: string
+        enum: [exact, prefix]
+    SeoRedirectQuery:
+      name: q
+      in: query
+      description: Case-sensitive prefix search by from_path.
+      schema:
+        type: string
+        maxLength: 128
+    SitemapPart:
+      name: part
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
   schemas:
     AuthCredentials:
       type: object
@@ -4203,6 +4590,106 @@ components:
           $ref: "#/components/schemas/ContentRevisionList"
         pagination:
           $ref: "#/components/schemas/Pagination"
+    SeoRedirect:
+      type: object
+      required: [id, from_path, to_path, match_type, status_code, enabled, version, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        from_path:
+          type: string
+          maxLength: 2048
+          example: /old-page
+        to_path:
+          type: string
+          maxLength: 2048
+          example: /new-page
+        match_type:
+          type: string
+          enum: [exact, prefix]
+          example: exact
+        status_code:
+          type: integer
+          enum: [301, 302, 307, 308]
+          example: 301
+        enabled:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SeoRedirectRequest:
+      type: object
+      required: [from_path, to_path]
+      properties:
+        from_path:
+          type: string
+          maxLength: 2048
+          pattern: '^/'
+          example: /old-page
+        to_path:
+          type: string
+          maxLength: 2048
+          example: /new-page
+        match_type:
+          type: string
+          enum: [exact, prefix]
+          default: exact
+        status_code:
+          type: integer
+          enum: [301, 302, 307, 308]
+          default: 301
+        enabled:
+          type: boolean
+          default: true
+    SeoRedirectResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/SeoRedirect"
+    SeoRedirectList:
+      type: object
+      required: [redirects]
+      properties:
+        redirects:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeoRedirect"
+    SeoRedirectListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/SeoRedirectList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    SeoResolveResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [redirect]
+          properties:
+            redirect:
+              type: object
+              nullable: true
+              required: [location, status_code]
+              properties:
+                location:
+                  type: string
+                  example: /new-page
+                status_code:
+                  type: integer
+                  enum: [301, 302, 307, 308]
   responses:
     BadRequest:
       description: Malformed request

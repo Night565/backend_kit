@@ -304,6 +304,48 @@ func (r *entryRepository) ListPublished(ctx context.Context, filter ports.Publis
 	return entries, nil
 }
 
+func (r *entryRepository) ListPublishedRefs(ctx context.Context, filter ports.PublishedRefFilter) ([]ports.PublishedRef, error) {
+	query := strings.Builder{}
+	query.WriteString(`
+		SELECT e.id, e.type, e.published_slug, e.published_at,
+			COALESCE((r.seo->>'noindex')::boolean, false)
+		FROM content_entries e
+		JOIN content_revisions r ON r.id = e.published_revision_id
+		WHERE e.status = 'published' AND e.published_at <= $1`)
+
+	args := []any{filter.Now}
+	if !filter.Cursor.PublishedAt.IsZero() {
+		args = append(args, filter.Cursor.PublishedAt, filter.Cursor.ID)
+		fmt.Fprintf(&query, " AND (e.published_at, e.id) > ($%d, $%d)", len(args)-1, len(args))
+	}
+	query.WriteString(" ORDER BY e.published_at, e.id")
+	args = append(args, filter.Limit)
+	fmt.Fprintf(&query, " LIMIT $%d", len(args))
+
+	rows, err := r.db.Query(ctx, query.String(), args...)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list published content refs: %w", err)
+	}
+	defer rows.Close()
+
+	refs := make([]ports.PublishedRef, 0, filter.Limit)
+	for rows.Next() {
+		var (
+			ref  ports.PublishedRef
+			kind string
+		)
+		if err := rows.Scan(&ref.EntryID, &kind, &ref.Slug, &ref.PublishedAt, &ref.NoIndex); err != nil {
+			return nil, fmt.Errorf("postgres: scan published content ref: %w", err)
+		}
+		ref.Type = domain.EntryType(kind)
+		refs = append(refs, ref)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("postgres: iterate published content refs: %w", err)
+	}
+	return refs, nil
+}
+
 func (r *entryRepository) PurgeArchived(ctx context.Context, olderThan time.Time, limit int) (int, error) {
 	tag, err := r.db.Exec(ctx, `
 		DELETE FROM content_entries

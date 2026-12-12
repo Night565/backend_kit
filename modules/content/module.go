@@ -126,6 +126,25 @@ func (m *Module) Handler() http.Handler {
 	return m.handler
 }
 
+func (m *Module) PublishedRefs(ctx context.Context, cursor string, limit int) (PublishedRefsPage, error) {
+	result, err := m.service.PublishedRefs(ctx, application.PublishedRefsInput{Limit: limit, Cursor: cursor})
+	if err != nil {
+		return PublishedRefsPage{}, err
+	}
+
+	refs := make([]PublishedRef, 0, len(result.Refs))
+	for _, ref := range result.Refs {
+		refs = append(refs, PublishedRef{
+			EntryID:     ref.EntryID,
+			Type:        ref.Type.String(),
+			Slug:        ref.Slug,
+			PublishedAt: ref.PublishedAt,
+			NoIndex:     ref.NoIndex,
+		})
+	}
+	return PublishedRefsPage{Refs: refs, NextCursor: result.NextCursor}, nil
+}
+
 func (m *Module) Cleanup(ctx context.Context, opts CleanupOptions) (CleanupResult, error) {
 	result, err := m.cleaner.Run(ctx, application.CleanupOptions{
 		Batch:             opts.Batch,

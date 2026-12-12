@@ -67,10 +67,10 @@ SKU обеспечивается частичным уникальным инд�
 
 Изменяющие запросы требуют CSRF и `If-Match`, а репозиторий выполняет
 compare-and-swap по `version`. События публикуются после коммита:
-`catalog.product.published`, `catalog.product.unpublished`,
-`catalog.product.updated`, `catalog.product.slug_changed`,
-`catalog.category.slug_changed`. Ошибка публикации события не откатывает
-изменение.
+`catalog.product.published`, `catalog.product.scheduled`,
+`catalog.product.unpublished`, `catalog.product.updated`,
+`catalog.product.slug_changed`, `catalog.category.slug_changed`. Ошибка
+публикации события не откатывает изменение.
 
 Схема в коде может разойтись с данными в БД после удаления ключа или значения.
 Политика: удаление требует миграции/backfill в том же релизе; обязательные

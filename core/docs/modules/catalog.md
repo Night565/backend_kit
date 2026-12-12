@@ -159,7 +159,9 @@ var catalogSchema = catalog.Schema{
 | `sort` | `new`, `price_asc`, `price_desc`, `title` |
 | `limit`, `cursor` | пагинация |
 
-`q` экранирует `%`, `_` и `\`; поиск использует `pg_trgm`. Для `q` короче 3
+`q` экранирует `%`, `_` и `\`; поиск использует `pg_trgm` (расширение
+устанавливается в `public` миграцией и требует прав на `CREATE EXTENSION`).
+Для `q` короче 3
 символов индекс может не использоваться. Неизвестная или невидимая категория в
 `category` даёт `404`.
 
@@ -342,6 +344,7 @@ SEO-поля совпадают с Content: `title` до 200, `description` до
 | Событие | Когда |
 |---|---|
 | `catalog.product.published` | Публикация вступила в силу |
+| `catalog.product.scheduled` | Публикация запланирована на будущее |
 | `catalog.product.unpublished` | Unpublish или archive |
 | `catalog.product.updated` | Товар изменён |
 | `catalog.product.slug_changed` | Изменился публичный slug товара |
@@ -394,7 +397,8 @@ type ProductPublishedEvent struct {
 
 - удаление ключа/значения требует миграции или backfill в том же релизе;
 - `Required`-атрибуты проверяются на publish, не на сохранении;
-- `catalog-schema-check` сканирует каталог и сообщает нарушения;
+- `catalog-schema-check` сканирует каталог и сообщает нарушения
+  (`make catalog-schema-check`);
 - на чтении неизвестное значение отдаётся как есть с warning, на записи — `422`.
 
 ## Очистка
@@ -457,6 +461,7 @@ CREATE TABLE catalog_products (
     currency text NOT NULL,
     featured boolean NOT NULL DEFAULT false,
     attributes jsonb NOT NULL DEFAULT '{}'::jsonb,
+    options jsonb NOT NULL DEFAULT '[]'::jsonb,
     seo jsonb NOT NULL DEFAULT '{}'::jsonb,
     price_from_amount bigint NULL,
     price_to_amount bigint NULL,
@@ -501,7 +506,7 @@ CREATE TABLE catalog_product_images (
 
 Ограничения: допустимые статусы, `price >= 0`, `compare_at > price`,
 `price_from <= price_to`, `position >= 0`, ISO-валюта, `jsonb_typeof` для
-`seo`/`attributes`/`option_values`, длина строк, `archived_at` соответствует
+`seo`/`attributes`/`options`/`option_values`, длина строк, `archived_at` соответствует
 статусу. Уникальность: `catalog_categories.slug`, `catalog_products.slug`,
 `catalog_product_variants (lower(sku)) WHERE archived_at IS NULL`.
 Индексы: `(parent_id, position, id)`, `(status, published_at DESC, id DESC)`,

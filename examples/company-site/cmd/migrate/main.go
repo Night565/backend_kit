@@ -18,6 +18,7 @@ import (
 	"github.com/Night565/backend_kit/modules/forms"
 	"github.com/Night565/backend_kit/modules/media"
 	"github.com/Night565/backend_kit/modules/notifications"
+	"github.com/Night565/backend_kit/modules/orders"
 	"github.com/Night565/backend_kit/modules/seo"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
@@ -76,6 +77,7 @@ func run() error {
 		{Name: "content", FS: content.Migrations()},
 		{Name: "catalog", FS: catalog.Migrations()},
 		{Name: "cart", FS: cart.Migrations()},
+		{Name: "orders", FS: orders.Migrations()},
 		{Name: "seo", FS: seo.Migrations()},
 		{Name: "notifications", FS: notifications.Migrations()},
 	}, kitmigrations.Config{

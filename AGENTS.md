@@ -12,8 +12,8 @@
 - Архитектура: модульный монолит + Clean Architecture + прагматичный CQRS.
 - Go 1.26+ (toolchain 1.26.12), PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
 - Текущее состояние: готовы Core, модули Auth, Access, Media, Forms, Content,
-  Catalog, Cart, SEO и Notifications, демо `examples/company-site`. Следующий
-  этап — Orders и Payments. Публичный API модулей ещё не стабилизирован (`v0.x`).
+  Catalog, Cart, Orders, SEO и Notifications, демо `examples/company-site`.
+  Следующий этап — Payments. Публичный API модулей ещё не стабилизирован (`v0.x`).
 
 Подробности: `README.md`, `core/docs/architecture/overview.md`,
 `core/docs/module-guidelines.md`, ADR в `core/docs/decisions/`.

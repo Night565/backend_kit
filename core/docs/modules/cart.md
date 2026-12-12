@@ -2,7 +2,7 @@
 
 Модуль серверной корзины: гостевые и пользовательские корзины, снимок
 добавленных вариантов, актуальные цены Catalog и автоматический merge после
-входа. Не содержит резервов, скидок, доставки и налогов; заказ оформляет будущий
+входа. Не содержит резервов, скидок, доставки и налогов; заказ оформляет
 модуль Orders.
 
 Модуль монтируется как `/api/v1/cart`:
@@ -187,6 +187,36 @@ cart:
 `currency` должна совпадать с Catalog. Cookie `Secure`, `Domain`, `SameSite` и
 `MaxAge` задаются в коде приложения. В продакшене используется `Secure=true` без
 домена, чтобы получить `__Host-` префикс.
+
+## Checkout для Orders
+
+Публичный API Cart содержит два метода для оформления заказа:
+
+```go
+type CheckoutIdentity struct {
+    UserID     uuid.UUID
+    GuestToken string
+}
+
+func (m *Module) CheckoutSnapshot(ctx context.Context, identity CheckoutIdentity) (CheckoutSnapshot, error)
+
+func (m *Module) Checkout(
+    ctx context.Context,
+    tx database.DBTX,
+    identity CheckoutIdentity,
+    expectedVersion int64,
+) (CheckoutResult, error)
+```
+
+`CheckoutSnapshot` разрешает гостевую и пользовательскую корзину (включая
+merge), но не удаляет строки. `Checkout` выполняется в транзакции вызывающей
+стороны: блокирует корзину, сверяет версию, удаляет строки, увеличивает версию
+и возвращает снимок. Пустая корзина и устаревшая версия возвращают ошибку;
+транзакция Orders при этом откатывается. Событие `cart.updated` возвращается в
+`CheckoutResult.Event`, но публикуется только после commit вызывающей стороны.
+
+Прямого доступа к таблицам Cart у Orders нет. Общая транзакция — осознанное
+решение для атомарного checkout, зафиксированное в ADR 0030.
 
 ## События
 

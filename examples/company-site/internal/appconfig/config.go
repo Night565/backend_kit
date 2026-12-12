@@ -132,6 +132,30 @@ type Config struct {
 		} `yaml:"rate_limit"`
 	} `yaml:"cart"`
 
+	Orders struct {
+		MaxBodyBytes   int64         `yaml:"max_body_bytes" env:"APP_ORDERS_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
+		Currency       string        `yaml:"currency" env:"APP_ORDERS_CURRENCY"`
+		DeliveryAmount int64         `yaml:"delivery_amount" env:"APP_ORDERS_DELIVERY_AMOUNT" validate:"omitempty,gte=0"`
+		MaxItems       int           `yaml:"max_items" env:"APP_ORDERS_MAX_ITEMS" validate:"omitempty,gt=0"`
+		IdempotencyTTL time.Duration `yaml:"idempotency_ttl" env:"APP_ORDERS_IDEMPOTENCY_TTL" validate:"omitempty,gt=0"`
+		RateLimit      struct {
+			Disable    bool `yaml:"disable" env:"APP_ORDERS_RATE_LIMIT_DISABLE"`
+			FailClosed bool `yaml:"fail_closed" env:"APP_ORDERS_RATE_LIMIT_FAIL_CLOSED"`
+			Checkout   struct {
+				PerMinute int `yaml:"per_minute"`
+				Burst     int `yaml:"burst"`
+			} `yaml:"checkout"`
+			Quote struct {
+				PerMinute int `yaml:"per_minute"`
+				Burst     int `yaml:"burst"`
+			} `yaml:"quote"`
+			Lookup struct {
+				PerMinute int `yaml:"per_minute"`
+				Burst     int `yaml:"burst"`
+			} `yaml:"lookup"`
+		} `yaml:"rate_limit"`
+	} `yaml:"orders"`
+
 	SEO struct {
 		SiteURL        string        `yaml:"site_url" env:"APP_SEO_SITE_URL" validate:"required"`
 		MaxBodyBytes   int64         `yaml:"max_body_bytes" env:"APP_SEO_MAX_BODY_BYTES" validate:"omitempty,gt=0"`

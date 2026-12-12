@@ -44,6 +44,7 @@ type IdempotencyConfig struct {
 	MaxRequestBody  int64
 	MaxResponseBody int64
 	Skip            func(*http.Request) bool
+	KeyFunc         func(*http.Request, string) string
 	Observe         func(IdempotencyEvent)
 }
 
@@ -109,6 +110,9 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 			}
 
 			key := strings.TrimSpace(r.Header.Get(cfg.HeaderName))
+			if key != "" && cfg.KeyFunc != nil {
+				key = strings.TrimSpace(cfg.KeyFunc(r, key))
+			}
 			if key == "" {
 				if cfg.RequireKey {
 					observe(IdempotencyOutcomeMissingKey, nil)

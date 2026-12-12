@@ -13,6 +13,7 @@ import (
 	"github.com/Night565/backend_kit/core/database/pgxmetrics"
 	"github.com/Night565/backend_kit/core/events"
 	"github.com/Night565/backend_kit/core/httpx"
+	"github.com/Night565/backend_kit/core/httpx/idempotencypg"
 	"github.com/Night565/backend_kit/core/httpx/prommetrics"
 	"github.com/Night565/backend_kit/core/httpx/ratelimitredis"
 	"github.com/Night565/backend_kit/core/logger"
@@ -92,6 +93,16 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
+	idempotencyStore, err := idempotencypg.New(pool, idempotencypg.Config{})
+	if err != nil {
+		return fmt.Errorf("bootstrap: idempotency store: %w", err)
+	}
+
+	ordersModule, err := NewOrdersModule(cfg, log, pool, clock.New(), accessModule, cartModule, catalogModule, bus, idempotencyStore)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+
 	seoModule, err := NewSEOModule(cfg, log, pool, clock.New(), accessModule, contentModule, catalogModule)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
@@ -131,6 +142,7 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		ContentHandler:        contentModule.Handler(),
 		CatalogHandler:        catalogModule.Handler(),
 		CartHandler:           cartModule.Handler(),
+		OrdersHandler:         ordersModule.Handler(),
 		SEOHandler:            seoModule.Handler(),
 		SEOSitemapHandler:     seoModule.SitemapHandler(),
 		SEORobotsHandler:      seoModule.RobotsHandler(),

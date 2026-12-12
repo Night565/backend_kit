@@ -172,6 +172,34 @@ func TestStoreFlow(t *testing.T) {
 	if len(refs) != 1 || refs[0].EntryID != entry.ID || refs[0].Slug != "about-v2" || refs[0].Type != domain.EntryTypePage || refs[0].NoIndex {
 		t.Fatalf("refs = %+v", refs)
 	}
+
+	hidden := newEntry(t, domain.EntryTypePage, "hidden", "Hidden", now)
+	if err := store.Entries().Insert(ctx, hidden); err != nil {
+		t.Fatalf("insert hidden entry: %v", err)
+	}
+	hiddenDraft := draftValue(t, "hidden", "Hidden")
+	hiddenDraft.SEO = domain.SEO{NoIndex: true}
+	publish(t, ctx, store, hidden.ID, 1, hiddenDraft, now.Add(4*time.Minute))
+
+	refs, err = store.Entries().ListPublishedRefs(ctx, ports.PublishedRefFilter{
+		Now:   now.Add(5 * time.Minute),
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatalf("ListPublishedRefs() with noindex error = %v", err)
+	}
+	if len(refs) != 2 {
+		t.Fatalf("refs with noindex = %+v", refs)
+	}
+	noIndexFound := false
+	for _, ref := range refs {
+		if ref.Slug == "hidden" && ref.NoIndex {
+			noIndexFound = true
+		}
+	}
+	if !noIndexFound {
+		t.Fatalf("noindex ref not found: %+v", refs)
+	}
 }
 
 func TestStorePublishSlugConflict(t *testing.T) {

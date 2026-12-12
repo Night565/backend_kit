@@ -110,6 +110,33 @@ postgres:
 	}
 }
 
+func TestLoadRejectsMultipleDocuments(t *testing.T) {
+	path := writeTempConfig(t, validYAML+"---\napp:\n  name: second\n")
+	_, err := config.Load[testConfig](config.Options{File: path})
+	if err == nil || !strings.Contains(err.Error(), "multiple yaml documents") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestLoadRejectsSecretInYAML(t *testing.T) {
+	path := writeTempConfig(t, validYAML+"token: plain-text\n")
+	_, err := config.Load[testConfig](config.Options{File: path})
+	if err == nil || !strings.Contains(err.Error(), "environment variable") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+type sliceEnvConfig struct {
+	Values []string `yaml:"values" env:"VALUES"`
+}
+
+func TestLoadRejectsEnvForUnsupportedType(t *testing.T) {
+	_, err := config.LoadFromBytes[sliceEnvConfig]([]byte("values: []\n"), config.Options{})
+	if err == nil || !strings.Contains(err.Error(), "unsupported field type") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 func TestLoadReportsAllMissingRequiredFields(t *testing.T) {
 	path := writeTempConfig(t, "app:\n  env: development\n")
 

@@ -421,6 +421,40 @@ func TestNotificationsFlow(t *testing.T) {
 	if cleanup.Deliveries != 1 {
 		t.Fatalf("top-level cleanup = %+v", cleanup)
 	}
+
+	resetTemplateResponse := request(t, client, http.MethodPost, server.URL+"/api/v1/notifications/templates", `{
+		"key":"auth.password_reset",
+		"name":"Password reset",
+		"subject":"Reset your password",
+		"text_body":"Open {{ .reset_url }}",
+		"html_body":"<a href=\"{{ .reset_url }}\">reset</a>"
+	}`)
+	if resetTemplateResponse.StatusCode != http.StatusCreated {
+		t.Fatalf("reset template status = %d, body = %s", resetTemplateResponse.StatusCode, readBody(t, resetTemplateResponse))
+	}
+	_ = resetTemplateResponse.Body.Close()
+
+	const rawResetToken = "raw-reset-token-should-not-be-persisted"
+	if err := module.SendDirect(ctx, notifications.EnqueueRequest{
+		TemplateKey: "auth.password_reset",
+		To:          []notifications.Address{{Email: "user@example.com"}},
+		EventName:   "auth.password_reset.requested",
+		Data:        map[string]any{"reset_url": "https://example.com/reset?token=" + rawResetToken},
+	}); err != nil {
+		t.Fatalf("SendDirect() error = %v", err)
+	}
+
+	var leaked int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*)
+		FROM notifications_deliveries
+		WHERE body_text LIKE '%' || $1 || '%' OR body_html LIKE '%' || $1 || '%'`,
+		rawResetToken).Scan(&leaked); err != nil {
+		t.Fatalf("query reset token: %v", err)
+	}
+	if leaked != 0 {
+		t.Fatalf("reset token leaked into %d deliveries", leaked)
+	}
 }
 
 func login(t *testing.T, client *http.Client, baseURL, email, password string) {

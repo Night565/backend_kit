@@ -117,9 +117,10 @@ func New(cfg Config) (*Module, error) {
 			MaxAge:     cfg.CSRF.MaxAge,
 		},
 		RateLimit: httpapi.RateLimitConfig{
-			Disable:    cfg.RateLimit.Disable,
-			FailClosed: cfg.RateLimit.FailClosed,
-			Limiter:    cfg.RateLimit.Limiter,
+			Disable:        cfg.RateLimit.Disable,
+			FailClosed:     cfg.RateLimit.FailClosed,
+			Limiter:        cfg.RateLimit.Limiter,
+			LimiterFactory: cfg.RateLimit.LimiterFactory,
 			Submit: httpapi.RateLimitRule{
 				PerMinute: cfg.RateLimit.Submit.PerMinute,
 				Burst:     cfg.RateLimit.Submit.Burst,

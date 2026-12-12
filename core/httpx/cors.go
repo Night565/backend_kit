@@ -32,6 +32,10 @@ var defaultCORSHeaders = []string{
 	"Authorization",
 	"Content-Type",
 	"X-Request-Id",
+	"X-CSRF-Token",
+	"If-Match",
+	"If-None-Match",
+	"Idempotency-Key",
 }
 
 func CORS(cfg CORSConfig) (func(http.Handler) http.Handler, error) {
@@ -73,16 +77,16 @@ func CORS(cfg CORSConfig) (func(http.Handler) http.Handler, error) {
 				return
 			}
 
-			if !wildcard {
+			if wildcard {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+			} else {
 				if _, ok := allowed[origin]; !ok {
-
+					w.Header().Add("Vary", "Origin")
 					next.ServeHTTP(w, r)
 					return
 				}
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Add("Vary", "Origin")
-			} else {
-				w.Header().Set("Access-Control-Allow-Origin", "*")
 			}
 
 			if cfg.AllowCredentials {

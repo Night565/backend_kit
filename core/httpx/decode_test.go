@@ -70,6 +70,28 @@ func TestDecodeJSONRejectsMalformedBody(t *testing.T) {
 	}
 }
 
+func TestDecodeJSONRejectsInvalidMediaType(t *testing.T) {
+	request := postJSON(`{"name":"widget"}`)
+	request.Header.Set("Content-Type", "application/jsonx")
+	recorder := httptest.NewRecorder()
+	decodeHandler(0).ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+}
+
+func TestDecodeJSONAcceptsJSONSuffix(t *testing.T) {
+	request := postJSON(`{"name":"widget"}`)
+	request.Header.Set("Content-Type", "application/vnd.company+json; charset=utf-8")
+	recorder := httptest.NewRecorder()
+	decodeHandler(0).ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+}
+
 func TestDecodeJSONRejectsEmptyBody(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	decodeHandler(0).ServeHTTP(recorder, postJSON(""))

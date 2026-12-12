@@ -30,6 +30,13 @@ func newMutationRateLimit(cfg RateLimitConfig, identity IdentityFunc) (func(http
 	}
 
 	limiter := cfg.Limiter
+	if limiter == nil && cfg.LimiterFactory != nil {
+		created, err := cfg.LimiterFactory("cart", rule.PerMinute, rule.Burst)
+		if err != nil {
+			return nil, fmt.Errorf("httpapi: create cart rate limiter: %w", err)
+		}
+		limiter = created
+	}
 	if limiter == nil {
 		memory, err := httpx.NewMemoryRateLimiter(httpx.RateLimitConfig{
 			Rate:  rate.Limit(float64(rule.PerMinute) / 60),

@@ -57,9 +57,10 @@ type RateLimitRule struct {
 }
 
 type RateLimitConfig struct {
-	Disable bool
-	Limiter httpx.RateLimiter
-	Upload  RateLimitRule
+	Disable        bool
+	Limiter        httpx.RateLimiter
+	LimiterFactory httpx.RateLimiterFactory
+	Upload         RateLimitRule
 }
 
 var _ Service = (*application.Service)(nil)

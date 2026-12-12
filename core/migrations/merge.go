@@ -15,8 +15,10 @@ import (
 )
 
 type Source struct {
-	Name string
-	FS   fs.FS
+	Name       string
+	FS         fs.FS
+	MinVersion int64
+	MaxVersion int64
 }
 
 func NewMulti(db *sql.DB, sources []Source, cfg Config, log *slog.Logger) (*Runner, error) {
@@ -53,6 +55,17 @@ func Merge(sources []Source) (fs.FS, error) {
 			version, ok := migrationVersion(entry.Name())
 			if !ok {
 				return nil, fmt.Errorf("migrations: source %q: file %q has no numeric version", name, entry.Name())
+			}
+			if source.MinVersion > 0 || source.MaxVersion > 0 {
+				if source.MinVersion <= 0 || source.MaxVersion <= 0 {
+					return nil, fmt.Errorf("migrations: source %q must declare both min and max version", name)
+				}
+				if source.MinVersion > source.MaxVersion {
+					return nil, fmt.Errorf("migrations: source %q has an invalid version range %d-%d", name, source.MinVersion, source.MaxVersion)
+				}
+				if version < source.MinVersion || version > source.MaxVersion {
+					return nil, fmt.Errorf("migrations: source %q: version %d is outside the declared range %d-%d", name, version, source.MinVersion, source.MaxVersion)
+				}
 			}
 
 			location := name + "/" + entry.Name()

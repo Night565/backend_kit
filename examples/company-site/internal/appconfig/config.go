@@ -3,6 +3,7 @@ package appconfig
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	coreconfig "github.com/Night565/backend_kit/core/config"
@@ -10,11 +11,13 @@ import (
 
 type Config struct {
 	App struct {
-		Name           string   `yaml:"name" env:"APP_NAME" validate:"required"`
-		Env            string   `yaml:"env" env:"APP_ENV" validate:"oneof=development production"`
-		HTTPAddr       string   `yaml:"http_addr" env:"APP_HTTP_ADDR" validate:"required"`
-		MaxBodyBytes   int64    `yaml:"max_body_bytes" env:"APP_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
-		TrustedProxies []string `yaml:"trusted_proxies"`
+		Name              string   `yaml:"name" env:"APP_NAME" validate:"required"`
+		Env               string   `yaml:"env" env:"APP_ENV" validate:"oneof=development production"`
+		HTTPAddr          string   `yaml:"http_addr" env:"APP_HTTP_ADDR" validate:"required"`
+		MaxBodyBytes      int64    `yaml:"max_body_bytes" env:"APP_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
+		TrustedProxies    []string `yaml:"trusted_proxies"`
+		MetricsTokenEnv   string   `yaml:"metrics_token_env" env:"APP_METRICS_TOKEN_ENV"`
+		ReadinessTokenEnv string   `yaml:"readiness_token_env" env:"APP_READINESS_TOKEN_ENV"`
 	} `yaml:"app"`
 
 	Postgres struct {
@@ -34,6 +37,7 @@ type Config struct {
 		Registration string        `yaml:"registration" env:"APP_AUTH_REGISTRATION" validate:"omitempty,oneof=open closed"`
 		SessionTTL   time.Duration `yaml:"session_ttl" env:"APP_AUTH_SESSION_TTL" validate:"omitempty,gt=0"`
 		IdleTTL      time.Duration `yaml:"idle_ttl" env:"APP_AUTH_IDLE_TTL" validate:"omitempty,gt=0"`
+		MaxSessions  int           `yaml:"max_sessions" env:"APP_AUTH_MAX_SESSIONS" validate:"omitempty,gt=0"`
 		BcryptCost   int           `yaml:"bcrypt_cost" env:"APP_AUTH_BCRYPT_COST" validate:"omitempty,min=10,max=14"`
 		MaxBodyBytes int64         `yaml:"max_body_bytes" env:"APP_AUTH_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
 		Cookie       struct {
@@ -244,6 +248,25 @@ func (c *Config) SMTPPassword() (coreconfig.Secret, error) {
 		return "", nil
 	}
 	return coreconfig.SecretFromEnv(c.Notifications.SMTP.PasswordEnv)
+}
+
+func (c *Config) MetricsToken() (coreconfig.Secret, error) {
+	name := strings.TrimSpace(c.App.MetricsTokenEnv)
+	if name == "" {
+		return "", nil
+	}
+	return coreconfig.SecretFromEnv(name)
+}
+
+func (c *Config) ReadinessToken() (coreconfig.Secret, error) {
+	name := strings.TrimSpace(c.App.ReadinessTokenEnv)
+	if name == "" {
+		name = strings.TrimSpace(c.App.MetricsTokenEnv)
+	}
+	if name == "" {
+		return "", nil
+	}
+	return coreconfig.SecretFromEnv(name)
 }
 
 func configFile() string {

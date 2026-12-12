@@ -9,13 +9,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Night565/backend_kit/core/clock"
+	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/modules/cart"
 	"github.com/Night565/backend_kit/modules/catalog"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 )
 
-func NewCartModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, catalogModule *catalog.Module, publisher cart.EventPublisher) (*cart.Module, error) {
+func NewCartModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, catalogModule *catalog.Module, publisher cart.EventPublisher, limiterFactory httpx.RateLimiterFactory) (*cart.Module, error) {
 	if clk == nil {
 		clk = clock.New()
 	}
@@ -41,8 +42,9 @@ func NewCartModule(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, 
 			MaxAge: cfg.Cart.GuestRetention,
 		},
 		RateLimit: cart.RateLimitConfig{
-			Disable:    cfg.Cart.RateLimit.Disable,
-			FailClosed: cfg.Cart.RateLimit.FailClosed,
+			Disable:        cfg.Cart.RateLimit.Disable,
+			FailClosed:     cfg.Cart.RateLimit.FailClosed,
+			LimiterFactory: limiterFactory,
 			Mutations: cart.RateLimitRule{
 				PerMinute: cfg.Cart.RateLimit.Mutations.PerMinute,
 				Burst:     cfg.Cart.RateLimit.Mutations.Burst,

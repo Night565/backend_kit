@@ -206,6 +206,11 @@ func TestLogin(t *testing.T) {
 	if body.Data.User.ID != testUserID.String() {
 		t.Fatalf("user ID = %q", body.Data.User.ID)
 	}
+	for _, sensitive := range []string{"password_hash", "token_hash", "raw_token", "session_token"} {
+		if strings.Contains(recorder.Body.String(), sensitive) {
+			t.Fatalf("response leaked %q: %s", sensitive, recorder.Body.String())
+		}
+	}
 }
 
 func TestLoginUnauthorized(t *testing.T) {

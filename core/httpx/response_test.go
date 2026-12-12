@@ -122,6 +122,32 @@ func TestWriteErrorRendersApplicationCodes(t *testing.T) {
 	}
 }
 
+func TestWriteJSONEncodingFailureReturns500(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	httpx.WriteJSON(recorder, http.StatusOK, map[string]any{"bad": make(chan int)})
+
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	if !strings.Contains(recorder.Body.String(), `"code":"internal_error"`) {
+		t.Fatalf("body = %s", recorder.Body.String())
+	}
+}
+
+func TestWriteErrorSetsRetryAfterForUnavailable(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request = request.WithContext(logger.WithLogger(request.Context(), logger.Nop()))
+
+	httpx.WriteError(recorder, request, apperrors.Unavailable("down"))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	if got := recorder.Header().Get("Retry-After"); got == "" {
+		t.Fatal("Retry-After header is missing")
+	}
+}
+
 type errorString string
 
 func (e errorString) Error() string { return string(e) }

@@ -48,10 +48,11 @@ type RateLimitRule struct {
 }
 
 type RateLimitConfig struct {
-	Disable    bool
-	FailClosed bool
-	Limiter    httpx.RateLimiter
-	Submit     RateLimitRule
+	Disable        bool
+	FailClosed     bool
+	Limiter        httpx.RateLimiter
+	LimiterFactory httpx.RateLimiterFactory
+	Submit         RateLimitRule
 }
 
 type Config struct {

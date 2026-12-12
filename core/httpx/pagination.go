@@ -79,9 +79,14 @@ func NewPagination(limit int, nextCursor string) Pagination {
 }
 
 func WritePage(w http.ResponseWriter, r *http.Request, status int, data any, pagination Pagination) {
+	payload, err := json.Marshal(pageEnvelope{Data: data, Pagination: pagination})
+	if err != nil {
+		logger.FromContext(r.Context()).Error("httpx: encode page response", "error", err)
+		writeEncodingFailure(w)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(pageEnvelope{Data: data, Pagination: pagination}); err != nil {
-		logger.FromContext(r.Context()).Error("httpx: encode page response", "error", err)
-	}
+	_, _ = w.Write(payload)
+	_, _ = w.Write([]byte("\n"))
 }

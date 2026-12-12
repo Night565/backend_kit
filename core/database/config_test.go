@@ -31,6 +31,11 @@ func TestConfigValidate(t *testing.T) {
 			wantErr: "must not exceed",
 		},
 		{
+			name:    "min exceeds default max",
+			config:  database.Config{DSN: "postgres://localhost/db", MinConns: 11},
+			wantErr: "default max_conns",
+		},
+		{
 			name:    "negative max conns",
 			config:  database.Config{DSN: "postgres://localhost/db", MaxConns: -1},
 			wantErr: "must not be negative",

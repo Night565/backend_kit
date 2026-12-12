@@ -47,8 +47,11 @@ func TestSlogRecordsSuccess(t *testing.T) {
 	if record["user_id"] != "11111111-1111-7111-8111-111111111111" {
 		t.Fatalf("user_id = %v", record["user_id"])
 	}
-	if record["ip"] != "203.0.113.10" {
+	if record["ip"] != "[REDACTED]" {
 		t.Fatalf("ip = %v", record["ip"])
+	}
+	if record["user_agent"] != "[REDACTED]" {
+		t.Fatalf("user_agent = %v", record["user_agent"])
 	}
 }
 

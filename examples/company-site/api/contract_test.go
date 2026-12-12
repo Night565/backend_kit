@@ -1,13 +1,18 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -34,7 +39,11 @@ import (
 func TestRouterMatchesSpec(t *testing.T) {
 	doc := loadSpec(t)
 
-	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, prommetrics.New(), nil, testModules(t))
+	cfg := &appconfig.Config{}
+	cfg.App.MetricsTokenEnv = "CONTRACT_METRICS_TOKEN"
+	t.Setenv("CONTRACT_METRICS_TOKEN", "contract-secret")
+
+	router, err := httpapi.NewRouter(cfg, logger.Nop(), nil, prommetrics.New(), nil, testModules(t))
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
@@ -43,10 +52,16 @@ func TestRouterMatchesSpec(t *testing.T) {
 		t.Fatalf("router does not expose chi routes: %T", router)
 	}
 
+	implemented := make(map[string]map[string]struct{})
 	err = chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		if route == "/*" {
 			return nil
 		}
+		normalized := normalizeRoute(route)
+		if implemented[normalized] == nil {
+			implemented[normalized] = make(map[string]struct{})
+		}
+		implemented[normalized][strings.ToUpper(method)] = struct{}{}
 
 		pathItem := doc.Paths.Find(route)
 		if pathItem == nil && strings.HasSuffix(route, "/") && route != "/" {
@@ -65,6 +80,23 @@ func TestRouterMatchesSpec(t *testing.T) {
 		t.Fatalf("walk routes: %v", err)
 	}
 
+	for _, path := range []string{"/health/live", "/health/ready"} {
+		normalized := normalizeRoute(path)
+		if implemented[normalized] == nil {
+			implemented[normalized] = make(map[string]struct{})
+		}
+		implemented[normalized][http.MethodGet] = struct{}{}
+	}
+
+	for path, pathItem := range doc.Paths.Map() {
+		normalized := normalizeRoute(path)
+		for method := range pathItem.Operations() {
+			if _, ok := implemented[normalized][strings.ToUpper(method)]; !ok {
+				t.Errorf("documented operation %s %s is not implemented", method, path)
+			}
+		}
+	}
+
 	csrfRecorder := httptest.NewRecorder()
 	router.ServeHTTP(csrfRecorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/csrf", nil))
 	if csrfRecorder.Code != http.StatusNoContent {
@@ -75,6 +107,76 @@ func TestRouterMatchesSpec(t *testing.T) {
 		if doc.Paths.Find(path) == nil {
 			t.Errorf("path %s is not documented", path)
 		}
+	}
+}
+
+func normalizeRoute(path string) string {
+	if len(path) > 1 {
+		path = strings.TrimSuffix(path, "/")
+	}
+	parts := strings.Split(path, "/")
+	for i, part := range parts {
+		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "}") {
+			parts[i] = "{}"
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+func TestResponsesMatchSpec(t *testing.T) {
+	doc := loadSpec(t)
+	router, err := httpapi.NewRouter(&appconfig.Config{}, logger.Nop(), nil, nil, nil, httpapi.Modules{})
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/ping", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("ping status = %d", recorder.Code)
+	}
+	validateResponse(t, doc, http.MethodGet, "/api/v1/ping", recorder)
+
+	notFound := httptest.NewRecorder()
+	router.ServeHTTP(notFound, httptest.NewRequest(http.MethodGet, "/api/v1/ping/missing", nil))
+	if notFound.Code != http.StatusNotFound {
+		t.Fatalf("not found status = %d", notFound.Code)
+	}
+	if !strings.Contains(notFound.Body.String(), `"code":"not_found"`) {
+		t.Fatalf("unexpected 404 body: %s", notFound.Body.String())
+	}
+}
+
+func validateResponse(t *testing.T, doc *openapi3.T, method, path string, recorder *httptest.ResponseRecorder) {
+	t.Helper()
+	pathItem := doc.Paths.Find(path)
+	if pathItem == nil {
+		t.Fatalf("path %s is not documented", path)
+	}
+	operation := pathItem.GetOperation(method)
+	if operation == nil {
+		t.Fatalf("operation %s %s is not documented", method, path)
+	}
+
+	request := httptest.NewRequest(method, path, nil)
+	err := openapi3filter.ValidateResponse(context.Background(), &openapi3filter.ResponseValidationInput{
+		RequestValidationInput: &openapi3filter.RequestValidationInput{
+			Request: request,
+			Route: &routers.Route{
+				Spec:      doc,
+				Path:      path,
+				PathItem:  pathItem,
+				Method:    method,
+				Operation: operation,
+			},
+		},
+		Status:  recorder.Code,
+		Header:  recorder.Header(),
+		Body:    io.NopCloser(bytes.NewReader(recorder.Body.Bytes())),
+		Options: &openapi3filter.Options{IncludeResponseStatus: true},
+	})
+	if err != nil {
+		t.Fatalf("response %s %s does not match spec: %v", method, path, err)
 	}
 }
 

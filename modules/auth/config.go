@@ -18,6 +18,7 @@ type Config struct {
 	Registration  RegistrationMode
 	SessionTTL    time.Duration
 	IdleTTL       time.Duration
+	MaxSessions   int
 	BcryptCost    int
 	Cookie        CookieConfig
 	CSRF          CSRFConfig
@@ -64,6 +65,7 @@ type RateLimitRule struct {
 type RateLimitConfig struct {
 	Disable        bool
 	Limiter        httpx.RateLimiter
+	LimiterFactory httpx.RateLimiterFactory
 	Register       RateLimitRule
 	Login          RateLimitRule
 	PasswordChange RateLimitRule

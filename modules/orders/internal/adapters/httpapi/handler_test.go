@@ -76,6 +76,39 @@ func TestCheckoutDoesNotReplayFailedPrecondition(t *testing.T) {
 	}
 }
 
+func TestCheckoutReplaysWithNewCSRFToken(t *testing.T) {
+	service := &fakeService{order: testOrder()}
+	handler := newTestHandler(t, service, true)
+
+	first := httptest.NewRecorder()
+	firstRequest := httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(checkoutBody()))
+	firstRequest.Header.Set("Content-Type", "application/json")
+	firstRequest.Header.Set("If-Match", `"4"`)
+	firstRequest.Header.Set("X-CSRF-Token", "csrf-1")
+	firstRequest.Header.Set("Idempotency-Key", "checkout-1")
+	handler.ServeHTTP(first, firstRequest)
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first status = %d body = %s", first.Code, first.Body.String())
+	}
+
+	second := httptest.NewRecorder()
+	secondRequest := httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(checkoutBody()))
+	secondRequest.Header.Set("Content-Type", "application/json")
+	secondRequest.Header.Set("If-Match", `"4"`)
+	secondRequest.Header.Set("X-CSRF-Token", "csrf-2")
+	secondRequest.Header.Set("Idempotency-Key", "checkout-1")
+	handler.ServeHTTP(second, secondRequest)
+	if second.Code != http.StatusCreated {
+		t.Fatalf("second status = %d body = %s", second.Code, second.Body.String())
+	}
+	if second.Header().Get(httpx.IdempotencyReplayHeader) != "true" {
+		t.Fatal("second response was not replayed")
+	}
+	if service.placeCalls != 1 {
+		t.Fatalf("Place calls = %d, want 1", service.placeCalls)
+	}
+}
+
 func TestCheckout(t *testing.T) {
 	handler := newTestHandler(t, &fakeService{order: testOrder()}, true)
 	recorder := httptest.NewRecorder()
@@ -173,16 +206,18 @@ func (a fakeAccess) Require(string) func(http.Handler) http.Handler {
 }
 
 type fakeService struct {
-	quote application.Quote
-	order domain.Order
-	list  application.ListResult
-	err   error
+	quote      application.Quote
+	order      domain.Order
+	list       application.ListResult
+	err        error
+	placeCalls int
 }
 
 func (f *fakeService) Quote(context.Context, application.QuoteInput) (application.Quote, error) {
 	return f.quote, f.err
 }
 func (f *fakeService) Place(context.Context, application.PlaceInput) (domain.Order, error) {
+	f.placeCalls++
 	return f.order, f.err
 }
 func (f *fakeService) List(context.Context, application.ListInput) (application.ListResult, error) {

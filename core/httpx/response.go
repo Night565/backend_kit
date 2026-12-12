@@ -25,11 +25,24 @@ type errorPayload struct {
 }
 
 func WriteJSON(w http.ResponseWriter, status int, data any) {
+	payload, err := json.Marshal(envelope{Data: data})
+	if err != nil {
+		slog.Default().Error("httpx: encode response", "error", err)
+		writeEncodingFailure(w)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(envelope{Data: data}); err != nil {
-		slog.Default().Error("httpx: encode response", "error", err)
-	}
+	_, _ = w.Write(payload)
+	_, _ = w.Write([]byte("\n"))
+}
+
+func writeEncodingFailure(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusInternalServerError)
+	_, _ = w.Write([]byte(`{"error":{"code":"internal_error","message":"Internal error"}}`))
+	_, _ = w.Write([]byte("\n"))
 }
 
 func NoContent(w http.ResponseWriter) {
@@ -59,6 +72,15 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 			"error", err,
 			"cause", appErr.Cause(),
 		)
+	}
+
+	if w.Header().Get("Retry-After") == "" {
+		switch status {
+		case http.StatusServiceUnavailable:
+			w.Header().Set("Retry-After", "5")
+		case http.StatusGatewayTimeout:
+			w.Header().Set("Retry-After", "1")
+		}
 	}
 
 	body := errorEnvelope{Error: errorPayload{

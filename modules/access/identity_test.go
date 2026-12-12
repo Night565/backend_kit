@@ -32,6 +32,11 @@ func (f *fakeAuthorizer) Rights(context.Context, string) (application.Rights, er
 	return f.rights, f.err
 }
 
+func (f *fakeAuthorizer) SetRolePermissions(context.Context, application.SetRolePermissionsInput) (application.PermissionSet, error) {
+	f.calls++
+	return application.PermissionSet{}, f.err
+}
+
 func TestRequireAnonymous(t *testing.T) {
 	module := &Module{service: &fakeAuthorizer{allowed: true}}
 	handler := module.require("content.article.read", staticAuth(nil))(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {

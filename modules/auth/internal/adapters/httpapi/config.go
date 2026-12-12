@@ -60,6 +60,7 @@ type RateLimitRule struct {
 type RateLimitConfig struct {
 	Disable        bool
 	Limiter        httpx.RateLimiter
+	LimiterFactory httpx.RateLimiterFactory
 	Register       RateLimitRule
 	Login          RateLimitRule
 	PasswordChange RateLimitRule

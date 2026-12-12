@@ -82,6 +82,8 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (AuthResult, e
 		return AuthResult{}, apperrors.Internal(err)
 	}
 
+	s.trimSessions(ctx, user.ID)
+
 	s.auditor.Record(ctx, ports.AuditEvent{
 		Action:    "register",
 		Outcome:   ports.AuditOutcomeSuccess,

@@ -23,6 +23,7 @@ const (
 	DefaultPasswordResetRetention = 24 * time.Hour
 	MinPasswordRunes              = 8
 	MaxPasswordBytes              = 72
+	DefaultMaxSessions            = 20
 )
 
 type Config struct {
@@ -34,6 +35,7 @@ type Config struct {
 	Auditor               ports.Auditor
 	SessionTTL            time.Duration
 	IdleTTL               time.Duration
+	MaxSessions           int
 	RegistrationOpen      bool
 	PasswordResetEnabled  bool
 	PasswordResetTTL      time.Duration
@@ -49,6 +51,7 @@ type Service struct {
 	auditor               ports.Auditor
 	sessionTTL            time.Duration
 	idleTTL               time.Duration
+	maxSessions           int
 	registrationOpen      bool
 	passwordResetEnabled  bool
 	passwordResetTTL      time.Duration
@@ -96,6 +99,12 @@ func New(cfg Config) (*Service, error) {
 	if cfg.IdleTTL <= 0 {
 		cfg.IdleTTL = DefaultIdleTTL
 	}
+	if cfg.MaxSessions < 0 {
+		return nil, fmt.Errorf("auth: max sessions must not be negative")
+	}
+	if cfg.MaxSessions == 0 {
+		cfg.MaxSessions = DefaultMaxSessions
+	}
 	if cfg.PasswordResetTTL <= 0 {
 		cfg.PasswordResetTTL = DefaultPasswordResetTTL
 	}
@@ -119,6 +128,7 @@ func New(cfg Config) (*Service, error) {
 		auditor:               cfg.Auditor,
 		sessionTTL:            cfg.SessionTTL,
 		idleTTL:               cfg.IdleTTL,
+		maxSessions:           cfg.MaxSessions,
 		registrationOpen:      cfg.RegistrationOpen,
 		passwordResetEnabled:  cfg.PasswordResetEnabled,
 		passwordResetTTL:      cfg.PasswordResetTTL,

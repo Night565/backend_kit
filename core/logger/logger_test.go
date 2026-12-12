@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -79,6 +80,27 @@ func TestSensitiveAttributesAreRedacted(t *testing.T) {
 	}
 	if strings.Count(output, "[REDACTED]") < 5 {
 		t.Errorf("expected at least 5 redactions: %s", output)
+	}
+}
+
+func TestErrorAndPanicValuesAreSanitized(t *testing.T) {
+	log, buf := newTestLogger(t, logger.Config{Level: "debug", Format: "json"})
+
+	log.Error("request failed",
+		"error", stderrors.New("secret=abc for alice@example.com"),
+		"cause", "token=deadbeef",
+		"panic", "boom secret=xyz",
+	)
+	log.Error("generic failure", "error", stderrors.New("connection refused"))
+
+	output := buf.String()
+	for _, secret := range []string{"secret=abc", "alice@example.com", "token=deadbeef", "secret=xyz"} {
+		if strings.Contains(output, secret) {
+			t.Errorf("log output leaked %q: %s", secret, output)
+		}
+	}
+	if !strings.Contains(output, "connection refused") {
+		t.Errorf("safe error message was removed: %s", output)
 	}
 }
 

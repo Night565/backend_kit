@@ -120,7 +120,11 @@ func parseETagValues(values []string) ([]etagValue, bool, error) {
 	wildcard := false
 
 	for _, value := range values {
-		for _, part := range strings.Split(value, ",") {
+		parts, err := splitETagList(value)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, part := range parts {
 			part = strings.TrimSpace(part)
 			if part == "" {
 				continue
@@ -146,6 +150,32 @@ func parseETagValues(values []string) ([]etagValue, bool, error) {
 		return nil, false, fmt.Errorf("empty etag list")
 	}
 	return tags, wildcard, nil
+}
+
+func splitETagList(value string) ([]string, error) {
+	var (
+		parts   []string
+		current strings.Builder
+		inQuote bool
+	)
+	for i := 0; i < len(value); i++ {
+		char := value[i]
+		switch {
+		case char == '"':
+			inQuote = !inQuote
+			current.WriteByte(char)
+		case char == ',' && !inQuote:
+			parts = append(parts, current.String())
+			current.Reset()
+		default:
+			current.WriteByte(char)
+		}
+	}
+	if inQuote {
+		return nil, fmt.Errorf("unterminated etag")
+	}
+	parts = append(parts, current.String())
+	return parts, nil
 }
 
 func parseSingleETag(value string) (string, bool, bool) {

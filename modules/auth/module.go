@@ -71,6 +71,12 @@ func New(cfg Config) (*Module, error) {
 	if cfg.IdleTTL == 0 {
 		cfg.IdleTTL = application.DefaultIdleTTL
 	}
+	if cfg.MaxSessions < 0 {
+		return nil, fmt.Errorf("auth: max sessions must not be negative")
+	}
+	if cfg.MaxSessions == 0 {
+		cfg.MaxSessions = application.DefaultMaxSessions
+	}
 
 	if cfg.BcryptCost == 0 {
 		cfg.BcryptCost = defaultBcryptCost
@@ -115,6 +121,7 @@ func New(cfg Config) (*Module, error) {
 		Auditor:               audit.New(cfg.Logger),
 		SessionTTL:            cfg.SessionTTL,
 		IdleTTL:               cfg.IdleTTL,
+		MaxSessions:           cfg.MaxSessions,
 		RegistrationOpen:      openRegistration,
 		PasswordResetEnabled:  passwordReset.Enabled,
 		PasswordResetTTL:      passwordReset.TTL,
@@ -254,6 +261,7 @@ func normalizeRateLimit(cfg RateLimitConfig) (httpapi.RateLimitConfig, error) {
 	return httpapi.RateLimitConfig{
 		Disable:        cfg.Disable,
 		Limiter:        cfg.Limiter,
+		LimiterFactory: cfg.LimiterFactory,
 		Register:       register,
 		Login:          login,
 		PasswordChange: passwordChange,

@@ -30,6 +30,13 @@ func newUploadRateLimit(cfg RateLimitConfig, identity IdentityFunc) (func(http.H
 	}
 
 	limiter := cfg.Limiter
+	if limiter == nil && cfg.LimiterFactory != nil {
+		created, err := cfg.LimiterFactory("media_upload", rule.PerMinute, rule.Burst)
+		if err != nil {
+			return nil, fmt.Errorf("httpapi: create upload rate limiter: %w", err)
+		}
+		limiter = created
+	}
 	if limiter == nil {
 		memory, err := httpx.NewMemoryRateLimiter(httpx.RateLimitConfig{
 			Rate:  rate.Limit(float64(rule.PerMinute) / 60),

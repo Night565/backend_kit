@@ -130,9 +130,10 @@ func New(cfg Config) (*Module, error) {
 			MaxAge:   cfg.Cookie.MaxAge,
 		},
 		RateLimit: httpapi.RateLimitConfig{
-			Disable:    cfg.RateLimit.Disable,
-			FailClosed: cfg.RateLimit.FailClosed,
-			Limiter:    cfg.RateLimit.Limiter,
+			Disable:        cfg.RateLimit.Disable,
+			FailClosed:     cfg.RateLimit.FailClosed,
+			Limiter:        cfg.RateLimit.Limiter,
+			LimiterFactory: cfg.RateLimit.LimiterFactory,
 			Mutations: httpapi.RateLimitRule{
 				PerMinute: cfg.RateLimit.Mutations.PerMinute,
 				Burst:     cfg.RateLimit.Mutations.Burst,

@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -39,8 +40,13 @@ func (s *MemoryIdempotencyStore) Begin(_ context.Context, key, fingerprint strin
 		return cloneRecord(record), false, nil
 	}
 
+	attempt, err := newAttemptID()
+	if err != nil {
+		return IdempotencyRecord{}, false, err
+	}
 	record := IdempotencyRecord{
 		Fingerprint: fingerprint,
+		Attempt:     attempt,
 		InProgress:  true,
 		ExpiresAt:   now.Add(ttl),
 	}
@@ -52,18 +58,23 @@ func (s *MemoryIdempotencyStore) Complete(_ context.Context, key string, record 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	existing, ok := s.records[key]
+	if !ok || !existing.InProgress || existing.Fingerprint != record.Fingerprint || existing.Attempt != record.Attempt {
+		return fmt.Errorf("httpx: idempotency record %q is missing or already completed", key)
+	}
+
 	record.InProgress = false
 	record.ExpiresAt = s.now().Add(ttl)
 	s.records[key] = cloneRecord(record)
 	return nil
 }
 
-func (s *MemoryIdempotencyStore) Abort(_ context.Context, key, fingerprint string) error {
+func (s *MemoryIdempotencyStore) Abort(_ context.Context, key, attempt string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	record, ok := s.records[key]
-	if ok && record.Fingerprint == fingerprint && record.InProgress {
+	if ok && record.Attempt == attempt && record.InProgress {
 		delete(s.records, key)
 	}
 	return nil

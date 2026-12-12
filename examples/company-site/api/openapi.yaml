@@ -2042,6 +2042,8 @@ paths:
       tags: [system]
       operationId: readiness
       summary: Readiness probe
+      security:
+        - adminToken: []
       responses:
         "200":
           description: All dependencies are available
@@ -2049,6 +2051,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthReport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "503":
           description: At least one dependency is unavailable
           content:
@@ -2062,6 +2066,8 @@ paths:
       tags: [system]
       operationId: metrics
       summary: Prometheus metrics
+      security:
+        - adminToken: []
       responses:
         "200":
           description: Prometheus text exposition
@@ -2069,6 +2075,8 @@ paths:
             text/plain:
               schema:
                 type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /openapi.yaml:
     get:
       tags: [system]
@@ -4139,6 +4147,10 @@ components:
         type: string
         example: '"3"'
   securitySchemes:
+    adminToken:
+      type: http
+      scheme: bearer
+      description: Token from APP_METRICS_TOKEN / APP_READINESS_TOKEN for system endpoints.
     authSession:
       type: apiKey
       in: cookie

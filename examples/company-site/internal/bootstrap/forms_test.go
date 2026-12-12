@@ -22,7 +22,7 @@ func TestNewFormsModule(t *testing.T) {
 		t.Fatalf("NewAccessModule: %v", err)
 	}
 
-	module, err := NewFormsModule(cfg, logger.Nop(), pool, clk, accessModule, nil)
+	module, err := NewFormsModule(cfg, logger.Nop(), pool, clk, accessModule, nil, nil)
 	if err != nil {
 		t.Fatalf("NewFormsModule: %v", err)
 	}

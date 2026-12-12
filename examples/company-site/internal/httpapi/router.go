@@ -66,8 +66,8 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	if len(cfg.CORS.AllowedOrigins) > 0 {
 		cors, err := httpx.CORS(httpx.CORSConfig{
 			AllowedOrigins:   cfg.CORS.AllowedOrigins,
-			AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Request-Id", "X-CSRF-Token", "If-Match", "If-None-Match"},
-			ExposedHeaders:   []string{"X-Request-Id", "ETag", "Content-Disposition", "Content-Range", "Accept-Ranges"},
+			AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Request-Id", "X-CSRF-Token", "Idempotency-Key", "If-Match", "If-None-Match"},
+			ExposedHeaders:   []string{"X-Request-Id", "ETag", "Content-Disposition", "Content-Range", "Accept-Ranges", "Retry-After", "Idempotent-Replayed"},
 			AllowCredentials: cfg.CORS.AllowCredentials,
 			MaxAge:           10 * time.Minute,
 		})
@@ -84,7 +84,17 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 	}
 
 	if metrics != nil {
-		router.Get("/metrics", metrics.Handler().ServeHTTP)
+		metricsToken, err := cfg.MetricsToken()
+		if err != nil {
+			return nil, fmt.Errorf("httpapi: metrics token: %w", err)
+		}
+		if metricsToken.IsSet() {
+			guard, err := httpx.BearerAuth(metricsToken.Reveal())
+			if err != nil {
+				return nil, err
+			}
+			router.With(guard).Get("/metrics", metrics.Handler().ServeHTTP)
+		}
 	}
 	router.Get("/openapi.yaml", openAPISpecHandler)
 	if modules.SEOSitemapHandler != nil {
@@ -95,13 +105,28 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 		router.Method(http.MethodGet, "/robots.txt", modules.SEORobotsHandler)
 	}
 
-	router.Mount("/", httpx.Health(httpx.Check{
+	readinessToken, err := cfg.ReadinessToken()
+	if err != nil {
+		return nil, fmt.Errorf("httpapi: readiness token: %w", err)
+	}
+	healthConfig := httpx.HealthConfig{
+		CacheTTL:     2 * time.Second,
+		DisableReady: !readinessToken.IsSet(),
+	}
+	if readinessToken.IsSet() {
+		guard, err := httpx.BearerAuth(readinessToken.Reveal())
+		if err != nil {
+			return nil, err
+		}
+		healthConfig.ReadyAuth = guard
+	}
+	router.Mount("/", httpx.HealthWithConfig(healthConfig, httpx.Check{
 		Name:    "postgres",
 		Timeout: 2 * time.Second,
 		Check:   func(ctx context.Context) error { return database.Ping(ctx, pool, 2*time.Second) },
 	}))
 	router.NotFound(httpx.NotFound)
-	router.MethodNotAllowed(httpx.MethodNotAllowed)
+	router.MethodNotAllowed(httpx.MethodNotAllowedFor(router))
 
 	var rateLimitMiddleware func(http.Handler) http.Handler
 	if limiter != nil {
@@ -116,40 +141,39 @@ func NewRouter(cfg *appconfig.Config, log *slog.Logger, pool *pgxpool.Pool, metr
 		rateLimitMiddleware = middleware
 	}
 
-	if modules.AuthHandler != nil {
-		router.Mount("/api/v1/auth", modules.AuthHandler)
-	}
-	if modules.AccessHandler != nil {
-		router.Mount("/api/v1/access", modules.AccessHandler)
-	}
-	if modules.MediaHandler != nil {
-		router.Mount("/api/v1/media", modules.MediaHandler)
-	}
-	if modules.FormsHandler != nil {
-		router.Mount("/api/v1/forms", modules.FormsHandler)
-	}
-	if modules.ContentHandler != nil {
-		router.Mount("/api/v1/content", modules.ContentHandler)
-	}
-	if modules.CatalogHandler != nil {
-		router.Mount("/api/v1/catalog", modules.CatalogHandler)
-	}
-	if modules.CartHandler != nil {
-		router.Mount("/api/v1/cart", modules.CartHandler)
-	}
-	if modules.OrdersHandler != nil {
-		router.Mount("/api/v1/orders", modules.OrdersHandler)
-	}
-	if modules.SEOHandler != nil {
-		router.Mount("/api/v1/seo", modules.SEOHandler)
-	}
-	if modules.NotificationsHandler != nil {
-		router.Mount("/api/v1/notifications", modules.NotificationsHandler)
-	}
-
 	router.Route("/api/v1", func(r chi.Router) {
 		if rateLimitMiddleware != nil {
 			r.Use(rateLimitMiddleware)
+		}
+		if modules.AuthHandler != nil {
+			r.Mount("/auth", modules.AuthHandler)
+		}
+		if modules.AccessHandler != nil {
+			r.Mount("/access", modules.AccessHandler)
+		}
+		if modules.MediaHandler != nil {
+			r.Mount("/media", modules.MediaHandler)
+		}
+		if modules.FormsHandler != nil {
+			r.Mount("/forms", modules.FormsHandler)
+		}
+		if modules.ContentHandler != nil {
+			r.Mount("/content", modules.ContentHandler)
+		}
+		if modules.CatalogHandler != nil {
+			r.Mount("/catalog", modules.CatalogHandler)
+		}
+		if modules.CartHandler != nil {
+			r.Mount("/cart", modules.CartHandler)
+		}
+		if modules.OrdersHandler != nil {
+			r.Mount("/orders", modules.OrdersHandler)
+		}
+		if modules.SEOHandler != nil {
+			r.Mount("/seo", modules.SEOHandler)
+		}
+		if modules.NotificationsHandler != nil {
+			r.Mount("/notifications", modules.NotificationsHandler)
 		}
 		r.Get("/ping", pingHandler)
 		r.Get("/demo/items", listDemoItems(pool))

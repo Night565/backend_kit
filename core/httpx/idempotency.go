@@ -3,8 +3,10 @@ package httpx
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	stderrors "errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,10 +20,13 @@ import (
 const (
 	defaultIdempotencyHeader = "Idempotency-Key"
 	IdempotencyReplayHeader  = "Idempotent-Replayed"
+
+	defaultIdempotencyCleanupTimeout = 5 * time.Second
 )
 
 type IdempotencyRecord struct {
 	Fingerprint string
+	Attempt     string
 	InProgress  bool
 	Status      int
 	Header      http.Header
@@ -32,13 +37,14 @@ type IdempotencyRecord struct {
 type IdempotencyStore interface {
 	Begin(ctx context.Context, key, fingerprint string, ttl time.Duration) (IdempotencyRecord, bool, error)
 	Complete(ctx context.Context, key string, record IdempotencyRecord, ttl time.Duration) error
-	Abort(ctx context.Context, key, fingerprint string) error
+	Abort(ctx context.Context, key, attempt string) error
 }
 
 type IdempotencyConfig struct {
 	Store           IdempotencyStore
 	HeaderName      string
 	TTL             time.Duration
+	CleanupTimeout  time.Duration
 	Methods         map[string]bool
 	RequireKey      bool
 	MaxRequestBody  int64
@@ -76,6 +82,9 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 	}
 	if cfg.TTL <= 0 {
 		cfg.TTL = 24 * time.Hour
+	}
+	if cfg.CleanupTimeout <= 0 {
+		cfg.CleanupTimeout = defaultIdempotencyCleanupTimeout
 	}
 	if cfg.Methods == nil {
 		cfg.Methods = map[string]bool{
@@ -162,8 +171,14 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 
 			completed := false
 			defer func() {
-				if !completed {
-					_ = cfg.Store.Abort(context.WithoutCancel(r.Context()), key, fingerprint)
+				if completed {
+					return
+				}
+				cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), cfg.CleanupTimeout)
+				defer cancel()
+				if err := cfg.Store.Abort(cleanupCtx, key, record.Attempt); err != nil {
+					observe(IdempotencyOutcomeStoreError, err)
+					logger.FromContext(r.Context()).Error("idempotency store abort failed", "error", err)
 				}
 			}()
 
@@ -171,7 +186,7 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 			next.ServeHTTP(capture, r)
 
 			status := capture.Status()
-			if status >= http.StatusInternalServerError {
+			if transientIdempotencyStatus(status) {
 				observe(IdempotencyOutcomeServerError, nil)
 				capture.Commit()
 				return
@@ -189,11 +204,15 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 
 			record = IdempotencyRecord{
 				Fingerprint: fingerprint,
+				Attempt:     record.Attempt,
 				Status:      status,
 				Header:      capture.SnapshotHeader(),
 				Body:        capture.SnapshotBody(),
 			}
-			if err := cfg.Store.Complete(context.WithoutCancel(r.Context()), key, record, cfg.TTL); err != nil {
+			completeCtx, completeCancel := context.WithTimeout(context.WithoutCancel(r.Context()), cfg.CleanupTimeout)
+			err = cfg.Store.Complete(completeCtx, key, record, cfg.TTL)
+			completeCancel()
+			if err != nil {
 				observe(IdempotencyOutcomeStoreError, err)
 				logger.FromContext(r.Context()).Error("idempotency store completion failed", "error", err)
 			} else {
@@ -205,6 +224,14 @@ func Idempotency(cfg IdempotencyConfig) (func(http.Handler) http.Handler, error)
 	}, nil
 }
 
+func transientIdempotencyStatus(status int) bool {
+	switch status {
+	case http.StatusPreconditionFailed, http.StatusRequestTimeout, http.StatusTooEarly, http.StatusTooManyRequests:
+		return true
+	}
+	return status >= http.StatusInternalServerError
+}
+
 func readRequestBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
 	if r.Body == nil {
 		return nil, nil
@@ -213,6 +240,10 @@ func readRequestBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byt
 	reader := io.LimitReader(r.Body, limit+1)
 	body, err := io.ReadAll(reader)
 	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if stderrors.As(err, &maxBytesErr) {
+			return nil, apperrors.PayloadTooLarge("")
+		}
 		return nil, apperrors.InvalidRequest("Unable to read request body").WithCause(err)
 	}
 	if int64(len(body)) > limit {
@@ -267,11 +298,20 @@ func replay(w http.ResponseWriter, record IdempotencyRecord) {
 func isReplayableHeader(name string) bool {
 	switch http.CanonicalHeaderKey(name) {
 	case "Content-Length", "Connection", "Keep-Alive", "Proxy-Authenticate",
-		"Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding", "Upgrade", "Date":
+		"Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding", "Upgrade", "Date",
+		"Set-Cookie", "Set-Cookie2", "Clear-Site-Data", "Strict-Transport-Security":
 		return false
 	default:
 		return true
 	}
+}
+
+func newAttemptID() (string, error) {
+	var buffer [16]byte
+	if _, err := rand.Read(buffer[:]); err != nil {
+		return "", fmt.Errorf("httpx: generate idempotency attempt: %w", err)
+	}
+	return hex.EncodeToString(buffer[:]), nil
 }
 
 type captureWriter struct {

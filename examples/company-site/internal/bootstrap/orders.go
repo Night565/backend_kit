@@ -32,6 +32,7 @@ func NewOrdersModule(
 	catalogModule *catalog.Module,
 	publisher orders.EventPublisher,
 	idempotencyStore httpx.IdempotencyStore,
+	limiterFactory httpx.RateLimiterFactory,
 ) (*orders.Module, error) {
 	if clk == nil {
 		clk = clock.New()
@@ -71,8 +72,9 @@ func NewOrdersModule(
 			Domain:  cfg.Auth.Cookie.Domain,
 		},
 		RateLimit: orders.RateLimitConfig{
-			Disable:    cfg.Orders.RateLimit.Disable,
-			FailClosed: cfg.Orders.RateLimit.FailClosed,
+			Disable:        cfg.Orders.RateLimit.Disable,
+			FailClosed:     cfg.Orders.RateLimit.FailClosed,
+			LimiterFactory: limiterFactory,
 			Checkout: orders.RateLimitRule{
 				PerMinute: cfg.Orders.RateLimit.Checkout.PerMinute,
 				Burst:     cfg.Orders.RateLimit.Checkout.Burst,

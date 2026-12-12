@@ -80,6 +80,7 @@ func newTestStore(t *testing.T) (*idempotencypg.Store, *pgxpool.Pool) {
 	ddl := fmt.Sprintf(`CREATE TABLE %s (
 		key text PRIMARY KEY,
 		fingerprint text NOT NULL,
+		attempt text NOT NULL DEFAULT '',
 		in_progress boolean NOT NULL,
 		status integer,
 		header jsonb,
@@ -127,6 +128,7 @@ func TestStoreLifecycle(t *testing.T) {
 
 	if err := store.Complete(ctx, "key-1", httpx.IdempotencyRecord{
 		Fingerprint: "fp-1",
+		Attempt:     record.Attempt,
 		Status:      201,
 		Header:      map[string][]string{"Content-Type": {"application/json"}},
 		Body:        []byte(`{"ok":true}`),
@@ -170,14 +172,15 @@ func TestStoreAbortReleasesKey(t *testing.T) {
 	store, _ := newTestStore(t)
 	ctx := context.Background()
 
-	if _, created, err := store.Begin(ctx, "key-1", "fp-1", time.Minute); err != nil || !created {
+	record, created, err := store.Begin(ctx, "key-1", "fp-1", time.Minute)
+	if err != nil || !created {
 		t.Fatalf("Begin = %v, %v", created, err)
 	}
-	if err := store.Abort(ctx, "key-1", "fp-1"); err != nil {
+	if err := store.Abort(ctx, "key-1", record.Attempt); err != nil {
 		t.Fatalf("Abort: %v", err)
 	}
 
-	_, created, err := store.Begin(ctx, "key-1", "fp-1", time.Minute)
+	_, created, err = store.Begin(ctx, "key-1", "fp-1", time.Minute)
 	if err != nil || !created {
 		t.Fatalf("Begin after abort = %v, %v", created, err)
 	}

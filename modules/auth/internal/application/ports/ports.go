@@ -33,6 +33,7 @@ type SessionRepository interface {
 	DeleteByUser(ctx context.Context, userID uuid.UUID) error
 	DeleteOthers(ctx context.Context, userID uuid.UUID, keepID uuid.UUID) error
 	DeleteOwned(ctx context.Context, id uuid.UUID, userID uuid.UUID) (bool, error)
+	DeleteExcess(ctx context.Context, userID uuid.UUID, keep int) error
 	PurgeExpired(ctx context.Context, before time.Time, limit int) (int, error)
 }
 

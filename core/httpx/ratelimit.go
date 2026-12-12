@@ -21,6 +21,8 @@ type RateLimiter interface {
 	Allow(ctx context.Context, key string) (allowed bool, retryAfter time.Duration, err error)
 }
 
+type RateLimiterFactory func(scope string, perMinute, burst int) (RateLimiter, error)
+
 type RateLimitConfig struct {
 	Rate    rate.Limit
 	Burst   int

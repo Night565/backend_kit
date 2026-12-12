@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/Night565/backend_kit/modules/auth"
 	"github.com/Night565/backend_kit/modules/notifications"
 
@@ -17,17 +15,17 @@ import (
 
 const defaultPasswordResetTemplate = "auth.password_reset"
 
-type notificationEnqueuer interface {
-	Enqueue(ctx context.Context, req notifications.EnqueueRequest) ([]uuid.UUID, error)
+type notificationSender interface {
+	SendDirect(ctx context.Context, req notifications.EnqueueRequest) error
 }
 
 type passwordResetNotifier struct {
-	notifications notificationEnqueuer
+	notifications notificationSender
 	templateKey   string
 	resetURL      *url.URL
 }
 
-func newPasswordResetNotifier(cfg *appconfig.Config, module notificationEnqueuer) (*passwordResetNotifier, error) {
+func newPasswordResetNotifier(cfg *appconfig.Config, module notificationSender) (*passwordResetNotifier, error) {
 	if !cfg.Auth.PasswordReset.Enabled {
 		return nil, nil
 	}
@@ -71,7 +69,7 @@ func (n *passwordResetNotifier) PasswordResetRequested(ctx context.Context, even
 	query.Set("token", event.Token)
 	link.RawQuery = query.Encode()
 
-	_, err := n.notifications.Enqueue(ctx, notifications.EnqueueRequest{
+	err := n.notifications.SendDirect(ctx, notifications.EnqueueRequest{
 		TemplateKey: n.templateKey,
 		To:          []notifications.Address{{Email: event.Email}},
 		EventName:   "auth.password_reset.requested",

@@ -4,6 +4,8 @@ app:
   http_addr: ":8080"
   max_body_bytes: 17825792
   trusted_proxies: []
+  metrics_token_env: ""
+  readiness_token_env: ""
 
 postgres:
   dsn_env: DATABASE_URL
@@ -20,6 +22,7 @@ auth:
   registration: open
   session_ttl: 720h
   idle_ttl: 168h
+  max_sessions: 20
   bcrypt_cost: 12
   max_body_bytes: 8192
   cookie:

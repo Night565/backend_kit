@@ -5,9 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/redis/go-redis/v9"
-	ratelimit "golang.org/x/time/rate"
-
 	"github.com/Night565/backend_kit/core/clock"
 	"github.com/Night565/backend_kit/core/database"
 	"github.com/Night565/backend_kit/core/database/pgxmetrics"
@@ -15,7 +12,6 @@ import (
 	"github.com/Night565/backend_kit/core/httpx"
 	"github.com/Night565/backend_kit/core/httpx/idempotencypg"
 	"github.com/Night565/backend_kit/core/httpx/prommetrics"
-	"github.com/Night565/backend_kit/core/httpx/ratelimitredis"
 	"github.com/Night565/backend_kit/core/logger"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
@@ -57,23 +53,28 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	}
 	metrics.Registry().MustRegister(dbMetrics)
 
-	limiter, closeLimiter, err := newRateLimiter(cfg)
+	limiters, err := newLimiterProvider(cfg)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
-	defer closeLimiter()
+	defer limiters.Close()
+
+	limiter, err := limiters.Global(cfg)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
 
 	accessModule, err := NewAccessModule(cfg, log, pool, clock.New())
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
-	mediaModule, err := NewMediaModule(cfg, log, pool, clock.New(), accessModule)
+	mediaModule, err := NewMediaModule(cfg, log, pool, clock.New(), accessModule, limiters.Module)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
-	formsModule, err := NewFormsModule(cfg, log, pool, clock.New(), accessModule, bus)
+	formsModule, err := NewFormsModule(cfg, log, pool, clock.New(), accessModule, bus, limiters.Module)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
@@ -88,7 +89,7 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
-	cartModule, err := NewCartModule(cfg, log, pool, clock.New(), catalogModule, bus)
+	cartModule, err := NewCartModule(cfg, log, pool, clock.New(), catalogModule, bus, limiters.Module)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
@@ -98,7 +99,7 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		return fmt.Errorf("bootstrap: idempotency store: %w", err)
 	}
 
-	ordersModule, err := NewOrdersModule(cfg, log, pool, clock.New(), accessModule, cartModule, catalogModule, bus, idempotencyStore)
+	ordersModule, err := NewOrdersModule(cfg, log, pool, clock.New(), accessModule, cartModule, catalogModule, bus, idempotencyStore, limiters.Module)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
@@ -117,7 +118,7 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	if err != nil {
 		return fmt.Errorf("bootstrap: password reset: %w", err)
 	}
-	authModule, err := NewAuthModule(cfg, log, pool, clock.New(), passwordResetNotifier)
+	authModule, err := NewAuthModule(cfg, log, pool, clock.New(), passwordResetNotifier, limiters.Module)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
@@ -174,33 +175,14 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 }
 
 func newRateLimiter(cfg *appconfig.Config) (httpx.RateLimiter, func(), error) {
-	rateValue := cfg.RateLimit.Rate
-	if rateValue <= 0 {
-		rateValue = 50
-	}
-	burst := cfg.RateLimit.Burst
-	if burst <= 0 {
-		burst = 100
-	}
-
-	if cfg.RateLimit.RedisAddr == "" {
-		limiter, err := httpx.NewMemoryRateLimiter(httpx.RateLimitConfig{
-			Rate:  ratelimit.Limit(rateValue),
-			Burst: burst,
-		})
-		return limiter, func() {}, err
-	}
-
-	client := redis.NewClient(&redis.Options{Addr: cfg.RateLimit.RedisAddr})
-	limiter, err := ratelimitredis.New(ratelimitredis.Config{
-		Client: client,
-		Rate:   rateValue,
-		Burst:  burst,
-		Prefix: cfg.RateLimit.Prefix,
-	})
+	provider, err := newLimiterProvider(cfg)
 	if err != nil {
-		_ = client.Close()
 		return nil, nil, err
 	}
-	return limiter, func() { _ = client.Close() }, nil
+	limiter, err := provider.Global(cfg)
+	if err != nil {
+		provider.Close()
+		return nil, nil, err
+	}
+	return limiter, provider.Close, nil
 }

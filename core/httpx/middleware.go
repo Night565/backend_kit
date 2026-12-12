@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"bufio"
 	"context"
 	stderrors "errors"
 	"fmt"
@@ -40,7 +41,7 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			requestID := logger.RequestID(r.Context())
-			tracker := &trackingWriter{ResponseWriter: w}
+			tracker := &statusWriter{ResponseWriter: w}
 
 			defer func() {
 				recovered := recover()
@@ -60,7 +61,7 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 					"path", r.URL.Path,
 				)
 
-				if tracker.wroteHeader {
+				if tracker.StatusCode() != 0 {
 					return
 				}
 				WriteError(w, r, apperrors.Internal(fmt.Errorf("panic: %v", recovered)))
@@ -71,31 +72,52 @@ func Recover(base *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-type trackingWriter struct {
+type statusWriter struct {
 	http.ResponseWriter
-	wroteHeader bool
+	status int
+	bytes  int
 }
 
-func (w *trackingWriter) WriteHeader(code int) {
-	if !w.wroteHeader {
-		w.wroteHeader = true
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
 	}
 	w.ResponseWriter.WriteHeader(code)
 }
 
-func (w *trackingWriter) Write(data []byte) (int, error) {
-	if !w.wroteHeader {
+func (w *statusWriter) Write(data []byte) (int, error) {
+	if w.status == 0 {
 		w.WriteHeader(http.StatusOK)
 	}
-	return w.ResponseWriter.Write(data)
+	n, err := w.ResponseWriter.Write(data)
+	w.bytes += n
+	return n, err
 }
 
-func (w *trackingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *statusWriter) StatusCode() int { return w.status }
 
-func (w *trackingWriter) Flush() {
+func (w *statusWriter) Bytes() int { return w.bytes }
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *statusWriter) Flush() {
+	if w.status == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
 	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hijacker, ok := w.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, http.ErrNotSupported
+	}
+	if w.status == 0 {
+		w.status = http.StatusSwitchingProtocols
+	}
+	return hijacker.Hijack()
 }
 
 func Timeout(timeout time.Duration) func(http.Handler) http.Handler {
@@ -107,10 +129,10 @@ func Timeout(timeout time.Duration) func(http.Handler) http.Handler {
 			ctx, cancel := context.WithTimeout(r.Context(), timeout)
 			defer cancel()
 
-			tracker := &trackingWriter{ResponseWriter: w}
+			tracker := &statusWriter{ResponseWriter: w}
 			next.ServeHTTP(tracker, r.WithContext(ctx))
 
-			if tracker.wroteHeader {
+			if tracker.StatusCode() != 0 {
 				return
 			}
 			if ctx.Err() == context.DeadlineExceeded {
@@ -135,7 +157,7 @@ func AccessLog(base *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			recorder := &responseRecorder{ResponseWriter: w}
+			recorder := &statusWriter{ResponseWriter: w}
 			next.ServeHTTP(recorder, r)
 
 			status := recorder.StatusCode()
@@ -237,46 +259,4 @@ func Chain(middleware ...func(http.Handler) http.Handler) func(http.Handler) htt
 		}
 		return final
 	}
-}
-
-type responseRecorder struct {
-	http.ResponseWriter
-	status int
-	bytes  int
-}
-
-func (w *responseRecorder) WriteHeader(code int) {
-	if w.status == 0 {
-		w.status = code
-	}
-	w.ResponseWriter.WriteHeader(code)
-}
-
-func (w *responseRecorder) Write(data []byte) (int, error) {
-	if w.status == 0 {
-		w.WriteHeader(http.StatusOK)
-	}
-	n, err := w.ResponseWriter.Write(data)
-	w.bytes += n
-	return n, err
-}
-
-func (w *responseRecorder) StatusCode() int { return w.status }
-
-func (w *responseRecorder) Bytes() int { return w.bytes }
-
-func (w *responseRecorder) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-func (w *responseRecorder) Flush() {
-	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
-		flusher.Flush()
-	}
-}
-
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }

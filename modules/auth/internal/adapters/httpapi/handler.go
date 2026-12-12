@@ -49,26 +49,26 @@ func New(cfg Config) (*Handler, error) {
 		return nil, err
 	}
 
-	registerRate, err := newRateLimit("register", cfg.RateLimit.Register, cfg.RateLimit.Limiter, cfg.RateLimit.Disable)
+	registerRate, err := newRateLimit("register", cfg.RateLimit.Register, cfg.RateLimit.Limiter, cfg.RateLimit.LimiterFactory, cfg.RateLimit.Disable)
 	if err != nil {
 		return nil, err
 	}
-	loginRate, err := newRateLimit("login", cfg.RateLimit.Login, cfg.RateLimit.Limiter, cfg.RateLimit.Disable)
+	loginRate, err := newRateLimit("login", cfg.RateLimit.Login, cfg.RateLimit.Limiter, cfg.RateLimit.LimiterFactory, cfg.RateLimit.Disable)
 	if err != nil {
 		return nil, err
 	}
-	passwordRate, err := newRateLimit("password", cfg.RateLimit.PasswordChange, cfg.RateLimit.Limiter, cfg.RateLimit.Disable)
+	passwordRate, err := newRateLimit("password", cfg.RateLimit.PasswordChange, cfg.RateLimit.Limiter, cfg.RateLimit.LimiterFactory, cfg.RateLimit.Disable)
 	if err != nil {
 		return nil, err
 	}
 	passwordForgotRate := passThrough
 	passwordResetRate := passThrough
 	if cfg.PasswordResetEnabled {
-		passwordForgotRate, err = newRateLimit("password_forgot", cfg.RateLimit.PasswordForgot, cfg.RateLimit.Limiter, cfg.RateLimit.Disable)
+		passwordForgotRate, err = newRateLimit("password_forgot", cfg.RateLimit.PasswordForgot, cfg.RateLimit.Limiter, cfg.RateLimit.LimiterFactory, cfg.RateLimit.Disable)
 		if err != nil {
 			return nil, err
 		}
-		passwordResetRate, err = newRateLimit("password_reset", cfg.RateLimit.PasswordReset, cfg.RateLimit.Limiter, cfg.RateLimit.Disable)
+		passwordResetRate, err = newRateLimit("password_reset", cfg.RateLimit.PasswordReset, cfg.RateLimit.Limiter, cfg.RateLimit.LimiterFactory, cfg.RateLimit.Disable)
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +126,7 @@ func (h *Handler) routes() chi.Router {
 		router.Use(h.csrf)
 	}
 	router.NotFound(httpx.NotFound)
-	router.MethodNotAllowed(httpx.MethodNotAllowed)
+	router.MethodNotAllowed(httpx.MethodNotAllowedFor(router))
 
 	router.Get("/csrf", h.csrfToken)
 	router.With(h.registerRate).Post("/register", h.register)

@@ -7,7 +7,8 @@ info:
     envelope, the error contract, health endpoints, Prometheus metrics and the
     Auth module (cookies, CSRF, sessions, password reset), Access permissions,
     Media image uploads, Forms submissions, Content pages and articles,
-    Notifications email delivery, and SEO redirects, sitemap and robots.
+    Catalog products and categories, Notifications email delivery, and SEO
+    redirects, sitemap and robots.
     Idempotency is demonstrated by the demo but is not part of the Auth API.
 servers:
   - url: http://localhost:8080
@@ -31,6 +32,8 @@ tags:
     description: Email templates, notification rules and the delivery queue
   - name: seo
     description: Redirects, sitemap and robots for search engines
+  - name: catalog
+    description: Product catalog, categories, variants and options
 paths:
   /api/v1/ping:
     get:
@@ -2986,6 +2989,649 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /api/v1/catalog/public/categories:
+    get:
+      tags: [catalog]
+      operationId: catalogPublicListCategories
+      summary: List visible catalog categories
+      description: Returns the full visible category tree. Categories are not paginated.
+      responses:
+        "200":
+          description: Visible category tree
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogCategoryTreeResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/public/categories/{slug}:
+    get:
+      tags: [catalog]
+      operationId: catalogPublicGetCategory
+      summary: Read a visible catalog category
+      parameters:
+        - $ref: "#/components/parameters/CatalogSlug"
+      responses:
+        "200":
+          description: Visible category with breadcrumbs and children
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogPublicCategoryResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/public/products:
+    get:
+      tags: [catalog]
+      operationId: catalogPublicListProducts
+      summary: List published catalog products
+      parameters:
+        - $ref: "#/components/parameters/CatalogCategorySlug"
+        - $ref: "#/components/parameters/CatalogSearch"
+        - $ref: "#/components/parameters/CatalogMinPrice"
+        - $ref: "#/components/parameters/CatalogMaxPrice"
+        - $ref: "#/components/parameters/CatalogAvailable"
+        - $ref: "#/components/parameters/CatalogFeatured"
+        - $ref: "#/components/parameters/CatalogSort"
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: Published product list
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductListResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/public/products/{slug}:
+    get:
+      tags: [catalog]
+      operationId: catalogPublicGetProduct
+      summary: Read a published catalog product
+      parameters:
+        - $ref: "#/components/parameters/CatalogSlug"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Published product
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogPublicProductResponse"
+        "304":
+          description: The client cache is still valid
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/schema:
+    get:
+      tags: [catalog]
+      operationId: catalogGetSchema
+      summary: Read the configured catalog schema
+      description: Requires catalog.product.read.
+      security:
+        - authSession: []
+      responses:
+        "200":
+          description: Catalog options and attributes
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogSchemaResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/categories:
+    get:
+      tags: [catalog]
+      operationId: catalogListCategories
+      summary: List catalog categories
+      description: Requires catalog.category.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CatalogCategoryStatus"
+      responses:
+        "200":
+          description: Flat category list
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogCategoryListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [catalog]
+      operationId: catalogCreateCategory
+      summary: Create a catalog category
+      description: Requires catalog.category.manage.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogCategoryRequest"
+      responses:
+        "201":
+          description: Created category
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogCategoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/categories/{categoryID}:
+    get:
+      tags: [catalog]
+      operationId: catalogGetCategory
+      summary: Read a catalog category
+      description: Requires catalog.category.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CategoryID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Catalog category
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogCategoryResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [catalog]
+      operationId: catalogUpdateCategory
+      summary: Replace a catalog category
+      description: Requires catalog.category.manage and If-Match.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CategoryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogCategoryRequest"
+      responses:
+        "200":
+          description: Updated category
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogCategoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [catalog]
+      operationId: catalogArchiveCategory
+      summary: Archive a catalog category
+      description: Requires catalog.category.manage and If-Match. The category is archived, not physically deleted.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CategoryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Category archived
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/categories/{categoryID}/unarchive:
+    post:
+      tags: [catalog]
+      operationId: catalogUnarchiveCategory
+      summary: Unarchive a catalog category
+      description: Requires catalog.category.manage and If-Match. The category returns as hidden.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CategoryID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Unarchived category
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogCategoryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/products:
+    get:
+      tags: [catalog]
+      operationId: catalogListProducts
+      summary: List catalog products
+      description: Requires catalog.product.read. Archived products are hidden unless status=archived.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CatalogStatus"
+        - $ref: "#/components/parameters/CatalogCategorySlug"
+        - $ref: "#/components/parameters/CatalogSearch"
+        - $ref: "#/components/parameters/CatalogMinPrice"
+        - $ref: "#/components/parameters/CatalogMaxPrice"
+        - $ref: "#/components/parameters/CatalogAvailable"
+        - $ref: "#/components/parameters/CatalogFeatured"
+        - $ref: "#/components/parameters/CatalogSort"
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200":
+          description: Catalog product list
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductAdminListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [catalog]
+      operationId: catalogCreateProduct
+      summary: Create a catalog product
+      description: Requires catalog.product.manage. The product is always created as a draft.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogProductRequest"
+      responses:
+        "201":
+          description: Created product
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/products/{productID}:
+    get:
+      tags: [catalog]
+      operationId: catalogGetProduct
+      summary: Read a catalog product
+      description: Requires catalog.product.read.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/ProductID"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Catalog product
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductResponse"
+        "304":
+          description: The client cache is still valid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [catalog]
+      operationId: catalogUpdateProduct
+      summary: Replace a catalog product
+      description: Requires catalog.product.manage and If-Match. Omitted variants are archived only when archive_missing_variants is true.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/ProductID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogProductRequest"
+      responses:
+        "200":
+          description: Updated product
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [catalog]
+      operationId: catalogArchiveProduct
+      summary: Archive a catalog product
+      description: Requires catalog.product.manage and If-Match. The product is archived, not physically deleted.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/ProductID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Product archived
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/products/{productID}/publish:
+    post:
+      tags: [catalog]
+      operationId: catalogPublishProduct
+      summary: Publish or schedule a catalog product
+      description: Requires catalog.product.manage and If-Match.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/ProductID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogPublishRequest"
+      responses:
+        "200":
+          description: Published product
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/products/{productID}/unpublish:
+    post:
+      tags: [catalog]
+      operationId: catalogUnpublishProduct
+      summary: Unpublish a catalog product
+      description: Requires catalog.product.manage and If-Match.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/ProductID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Unpublished product
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/catalog/products/{productID}/unarchive:
+    post:
+      tags: [catalog]
+      operationId: catalogUnarchiveProduct
+      summary: Unarchive a catalog product
+      description: Requires catalog.product.manage and If-Match.
+      security:
+        - authSession: []
+      parameters:
+        - $ref: "#/components/parameters/ProductID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "200":
+          description: Unarchived product
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   headers:
     XRequestId:
@@ -3194,6 +3840,91 @@ components:
       schema:
         type: integer
         minimum: 1
+    CategoryID:
+      name: categoryID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProductID:
+      name: productID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CatalogSlug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$'
+        example: tshirt
+    CatalogStatus:
+      name: status
+      in: query
+      description: Product effective status. Archived products are hidden without this parameter.
+      schema:
+        type: string
+        enum: [draft, scheduled, published, archived]
+    CatalogCategoryStatus:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [active, hidden, archived]
+    CatalogCategorySlug:
+      name: category
+      in: query
+      description: Category slug; includes active descendants.
+      schema:
+        type: string
+        pattern: '^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$'
+        example: clothing
+    CatalogSearch:
+      name: q
+      in: query
+      description: Case-insensitive search by product title and active variant SKU.
+      schema:
+        type: string
+        minLength: 2
+        maxLength: 100
+    CatalogMinPrice:
+      name: min_price
+      in: query
+      description: Minimum price in minor units.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+    CatalogMaxPrice:
+      name: max_price
+      in: query
+      description: Maximum price in minor units.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+    CatalogAvailable:
+      name: available
+      in: query
+      description: Require at least one available active variant when true.
+      schema:
+        type: boolean
+    CatalogFeatured:
+      name: featured
+      in: query
+      schema:
+        type: boolean
+    CatalogSort:
+      name: sort
+      in: query
+      schema:
+        type: string
+        enum: [new, price_asc, price_desc, title]
+        default: new
   schemas:
     AuthCredentials:
       type: object
@@ -4690,6 +5421,625 @@ components:
                 status_code:
                   type: integer
                   enum: [301, 302, 307, 308]
+    CatalogOptionValue:
+      type: object
+      required: [value, title]
+      properties:
+        value:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+        title:
+          type: string
+          maxLength: 100
+    CatalogOptionDefinition:
+      type: object
+      required: [key, title, values]
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,31}$'
+        title:
+          type: string
+          maxLength: 100
+        values:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/CatalogOptionValue"
+    CatalogAttributeDefinition:
+      type: object
+      required: [key, title, type]
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+        title:
+          type: string
+          maxLength: 100
+        type:
+          type: string
+          enum: [string, number, boolean, enum]
+        required:
+          type: boolean
+        values:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 100
+        min:
+          type: number
+        max:
+          type: number
+        max_length:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        unit:
+          type: string
+          maxLength: 32
+    CatalogSchema:
+      type: object
+      required: [options, attributes]
+      properties:
+        options:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/CatalogOptionDefinition"
+        attributes:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/CatalogAttributeDefinition"
+    CatalogSchemaResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogSchema"
+    CatalogSEO:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 500
+        canonical_url:
+          type: string
+          maxLength: 2048
+          format: uri
+        og_asset_id:
+          type: string
+          format: uuid
+        noindex:
+          type: boolean
+    CatalogAttributes:
+      type: object
+      additionalProperties:
+        oneOf:
+          - type: string
+          - type: number
+          - type: boolean
+    CatalogImage:
+      type: object
+      required: [asset_id]
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        alt:
+          type: string
+          maxLength: 300
+        position:
+          type: integer
+          minimum: 0
+          default: 0
+    CatalogProductOption:
+      type: object
+      required: [key, values]
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,31}$'
+        values:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+    CatalogProductOptionResponse:
+      type: object
+      required: [key, title, values]
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogOptionValue"
+    CatalogOptionValues:
+      type: object
+      additionalProperties:
+        type: string
+    CatalogVariant:
+      type: object
+      required: [id, sku, option_values, price_amount, available, position]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+        title:
+          type: string
+          maxLength: 100
+        option_values:
+          $ref: "#/components/schemas/CatalogOptionValues"
+        price_amount:
+          type: integer
+          format: int64
+          minimum: 0
+        compare_at_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        available:
+          type: boolean
+        position:
+          type: integer
+          minimum: 0
+    CatalogVariantInput:
+      type: object
+      required: [sku, option_values, price_amount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+        title:
+          type: string
+          maxLength: 100
+        option_values:
+          $ref: "#/components/schemas/CatalogOptionValues"
+        price_amount:
+          type: integer
+          format: int64
+          minimum: 0
+        compare_at_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        available:
+          type: boolean
+          default: true
+        position:
+          type: integer
+          minimum: 0
+          default: 0
+    CatalogCategorySummary:
+      type: object
+      required: [id, slug, title]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+    CatalogProductSummary:
+      type: object
+      required: [id, slug, title, short_description, price_from_amount, price_to_amount, currency, available, featured, published_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        short_description:
+          type: string
+          maxLength: 500
+        price_from_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        price_to_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          example: RUB
+        available:
+          type: boolean
+        featured:
+          type: boolean
+        cover_asset_id:
+          type: string
+          format: uuid
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+    CatalogProductAdminSummary:
+      allOf:
+        - $ref: "#/components/schemas/CatalogProductSummary"
+        - type: object
+          required: [status, version]
+          properties:
+            status:
+              type: string
+              enum: [draft, scheduled, published, archived]
+            version:
+              type: integer
+              format: int64
+              minimum: 1
+    CatalogProduct:
+      allOf:
+        - $ref: "#/components/schemas/CatalogProductAdminSummary"
+        - type: object
+          required: [description, attributes, seo, options, variants, images, categories, created_at]
+          properties:
+            description:
+              type: string
+              maxLength: 20000
+            attributes:
+              $ref: "#/components/schemas/CatalogAttributes"
+            seo:
+              $ref: "#/components/schemas/CatalogSEO"
+            options:
+              type: array
+              items:
+                $ref: "#/components/schemas/CatalogProductOptionResponse"
+            variants:
+              type: array
+              items:
+                $ref: "#/components/schemas/CatalogVariant"
+            images:
+              type: array
+              items:
+                $ref: "#/components/schemas/CatalogImage"
+            categories:
+              type: array
+              items:
+                $ref: "#/components/schemas/CatalogCategorySummary"
+            created_by:
+              type: string
+              format: uuid
+              nullable: true
+            created_at:
+              type: string
+              format: date-time
+            archived_at:
+              type: string
+              format: date-time
+              nullable: true
+    CatalogPublicProduct:
+      allOf:
+        - $ref: "#/components/schemas/CatalogProductSummary"
+        - type: object
+          required: [description, attributes, seo, options, variants, images, categories]
+          properties:
+            description:
+              type: string
+              maxLength: 20000
+            attributes:
+              $ref: "#/components/schemas/CatalogAttributes"
+            seo:
+              $ref: "#/components/schemas/CatalogSEO"
+            options:
+              type: array
+              items:
+                $ref: "#/components/schemas/CatalogProductOptionResponse"
+            variants:
+              type: array
+              items:
+                $ref: "#/components/schemas/CatalogVariant"
+            images:
+              type: array
+              items:
+                $ref: "#/components/schemas/CatalogImage"
+            categories:
+              type: array
+              items:
+                $ref: "#/components/schemas/CatalogCategorySummary"
+    CatalogProductList:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogProductSummary"
+    CatalogProductAdminList:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogProductAdminSummary"
+    CatalogProductListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogProductList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    CatalogProductAdminListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogProductAdminList"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    CatalogProductResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogProduct"
+    CatalogPublicProductResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogPublicProduct"
+    CatalogProductRequest:
+      type: object
+      required: [slug, title]
+      properties:
+        slug:
+          type: string
+          pattern: '^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$'
+        title:
+          type: string
+          maxLength: 200
+        short_description:
+          type: string
+          maxLength: 500
+        description:
+          type: string
+          maxLength: 20000
+        featured:
+          type: boolean
+        attributes:
+          $ref: "#/components/schemas/CatalogAttributes"
+        seo:
+          $ref: "#/components/schemas/CatalogSEO"
+        category_ids:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        images:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/CatalogImage"
+        options:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/CatalogProductOption"
+        variants:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/CatalogVariantInput"
+        archive_missing_variants:
+          type: boolean
+          default: false
+          description: Only used by PUT. Omitted variants are archived when true; otherwise the request fails.
+    CatalogPublishRequest:
+      type: object
+      properties:
+        published_at:
+          type: string
+          format: date-time
+          description: A future value schedules publication.
+    CatalogCategory:
+      type: object
+      required: [id, slug, title, description, position, status, version, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+          pattern: '^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$'
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
+        position:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [active, hidden, archived]
+        cover_asset_id:
+          type: string
+          format: uuid
+          nullable: true
+        seo:
+          $ref: "#/components/schemas/CatalogSEO"
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        archived_at:
+          type: string
+          format: date-time
+          nullable: true
+    CatalogCategoryRequest:
+      type: object
+      required: [slug, title]
+      properties:
+        slug:
+          type: string
+          pattern: '^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$'
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
+        position:
+          type: integer
+          minimum: 0
+          default: 0
+        status:
+          type: string
+          enum: [active, hidden]
+          default: active
+        cover_asset_id:
+          type: string
+          format: uuid
+          nullable: true
+        seo:
+          $ref: "#/components/schemas/CatalogSEO"
+    CatalogCategoryTreeNode:
+      type: object
+      required: [id, slug, title, children]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        cover_asset_id:
+          type: string
+          format: uuid
+          nullable: true
+        seo:
+          $ref: "#/components/schemas/CatalogSEO"
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogCategoryTreeNode"
+    CatalogBreadcrumb:
+      type: object
+      required: [id, slug, title]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+    CatalogPublicCategory:
+      type: object
+      required: [id, slug, title, description, breadcrumbs, children]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        cover_asset_id:
+          type: string
+          format: uuid
+          nullable: true
+        seo:
+          $ref: "#/components/schemas/CatalogSEO"
+        breadcrumbs:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogBreadcrumb"
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogCategoryTreeNode"
+    CatalogCategoryList:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogCategory"
+    CatalogCategoryTree:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogCategoryTreeNode"
+    CatalogCategoryResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogCategory"
+    CatalogCategoryListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogCategoryList"
+    CatalogCategoryTreeResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogCategoryTree"
+    CatalogPublicCategoryResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogPublicCategory"
   responses:
     BadRequest:
       description: Malformed request

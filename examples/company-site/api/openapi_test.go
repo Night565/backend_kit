@@ -40,6 +40,9 @@ func TestSpecIsValid(t *testing.T) {
 		"/openapi.yaml",
 		"/api/v1/content/public/pages/{slug}",
 		"/api/v1/content/pages/{entryID}",
+		"/api/v1/catalog/public/products/{slug}",
+		"/api/v1/catalog/products/{productID}",
+		"/api/v1/catalog/schema",
 	} {
 		if doc.Paths.Find(path) == nil {
 			t.Errorf("path %s is not documented", path)

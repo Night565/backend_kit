@@ -468,6 +468,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 - [Модуль Content](core/docs/modules/content.md)
 - [Модуль SEO](core/docs/modules/seo.md)
 - [Модуль Notifications](core/docs/modules/notifications.md)
+- [Модуль Catalog](core/docs/modules/catalog.md) — контракт модуля
 - ADR: [репозиторий и Go](core/docs/decisions/0001-repository-and-go-version.md),
   [HTTP](core/docs/decisions/0002-http-stack.md),
   [БД и миграции](core/docs/decisions/0003-database-and-migrations.md),
@@ -483,6 +484,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [Notifications](core/docs/decisions/0023-notifications.md),
   [Content](core/docs/decisions/0026-content.md),
   [SEO](core/docs/decisions/0027-seo.md),
+  [Catalog](core/docs/decisions/0028-catalog.md),
   [Password reset](core/docs/decisions/0024-password-reset.md),
   [Out-of-order migrations](core/docs/decisions/0025-out-of-order-migrations.md),
   [OpenAPI](core/docs/decisions/0015-openapi-contract.md),

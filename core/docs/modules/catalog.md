@@ -512,6 +512,39 @@ CREATE TABLE catalog_product_images (
 Индексы: `(parent_id, position, id)`, `(status, published_at DESC, id DESC)`,
 `(price_from_amount, id)`, GIN trigram по `title` и `sku`, FK-индексы.
 
+## Контракт для Cart
+
+Cart не читает таблицы Catalog. Публичный пакет отдаёт батчевый read-only метод:
+
+```go
+func (m *Module) Variants(ctx context.Context, ids []uuid.UUID) ([]VariantSnapshot, error)
+```
+
+```go
+type VariantSnapshot struct {
+    ID              uuid.UUID
+    ProductID       uuid.UUID
+    ProductSlug     string
+    ProductTitle    string
+    Title           string
+    SKU             string
+    PriceAmount     int64
+    CompareAtAmount *int64
+    Currency        string
+    Available       bool
+    CoverAssetID    *uuid.UUID
+}
+```
+
+- до 200 ID за вызов, дубликаты удаляются, пустой список даёт пустой результат;
+- возвращаются и недоступные варианты, чтобы Cart отличал снятый с продажи
+  вариант от удалённого;
+- `Available` требует `status = published`, `published_at <= now()`,
+  `archived_at IS NULL` и `available = true`;
+- `CoverAssetID` — первое изображение товара по `position`, затем `asset_id`;
+- метод не требует прав и не публикуется как HTTP endpoint: это внутренний
+  Go-контракт для соседних модулей.
+
 ## Вне v1
 
 Складские количества и резервы, мультивалютность, ревизии и staged-публикация,

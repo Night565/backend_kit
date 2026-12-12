@@ -98,6 +98,20 @@ catalog:
   max_category_depth: 8
   archived_retention: 0s
 
+cart:
+  max_body_bytes: 16384
+  currency: RUB
+  max_items: 100
+  max_quantity_per_line: 99
+  guest_retention: 720h
+  empty_retention: 2160h
+  rate_limit:
+    disable: false
+    fail_closed: false
+    mutations:
+      per_minute: 60
+      burst: 20
+
 seo:
   site_url: "http://localhost:3000"
   max_body_bytes: 65536

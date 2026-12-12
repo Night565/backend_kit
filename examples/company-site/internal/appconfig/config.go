@@ -115,6 +115,23 @@ type Config struct {
 		ArchivedRetention     time.Duration `yaml:"archived_retention" env:"APP_CATALOG_ARCHIVED_RETENTION" validate:"omitempty,gte=0"`
 	} `yaml:"catalog"`
 
+	Cart struct {
+		MaxBodyBytes       int64         `yaml:"max_body_bytes" env:"APP_CART_MAX_BODY_BYTES" validate:"omitempty,gt=0"`
+		Currency           string        `yaml:"currency" env:"APP_CART_CURRENCY"`
+		MaxItems           int           `yaml:"max_items" env:"APP_CART_MAX_ITEMS" validate:"omitempty,gt=0"`
+		MaxQuantityPerLine int           `yaml:"max_quantity_per_line" env:"APP_CART_MAX_QUANTITY_PER_LINE" validate:"omitempty,gt=0"`
+		GuestRetention     time.Duration `yaml:"guest_retention" env:"APP_CART_GUEST_RETENTION" validate:"omitempty,gte=0"`
+		EmptyRetention     time.Duration `yaml:"empty_retention" env:"APP_CART_EMPTY_RETENTION" validate:"omitempty,gte=0"`
+		RateLimit          struct {
+			Disable    bool `yaml:"disable" env:"APP_CART_RATE_LIMIT_DISABLE"`
+			FailClosed bool `yaml:"fail_closed" env:"APP_CART_RATE_LIMIT_FAIL_CLOSED"`
+			Mutations  struct {
+				PerMinute int `yaml:"per_minute"`
+				Burst     int `yaml:"burst"`
+			} `yaml:"mutations"`
+		} `yaml:"rate_limit"`
+	} `yaml:"cart"`
+
 	SEO struct {
 		SiteURL        string        `yaml:"site_url" env:"APP_SEO_SITE_URL" validate:"required"`
 		MaxBodyBytes   int64         `yaml:"max_body_bytes" env:"APP_SEO_MAX_BODY_BYTES" validate:"omitempty,gt=0"`

@@ -8,7 +8,8 @@ info:
     Auth module (cookies, CSRF, sessions, password reset), Access permissions,
     Media image uploads, Forms submissions, Content pages and articles,
     Catalog products and categories, Notifications email delivery, and SEO
-    redirects, sitemap and robots.
+    redirects, sitemap and robots. Cart covers guest and authenticated shopping
+    carts on top of Catalog variants.
     Idempotency is demonstrated by the demo but is not part of the Auth API.
 servers:
   - url: http://localhost:8080
@@ -34,6 +35,8 @@ tags:
     description: Redirects, sitemap and robots for search engines
   - name: catalog
     description: Product catalog, categories, variants and options
+  - name: cart
+    description: Guest and authenticated shopping carts
 paths:
   /api/v1/ping:
     get:
@@ -3632,6 +3635,194 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/v1/cart:
+    get:
+      tags: [cart]
+      operationId: cartGet
+      summary: Read the current cart
+      description: |
+        Guest carts are identified by the cart_token cookie. Authenticated
+        requests use the user cart; a guest cart is merged automatically and
+        the cookie is cleared. Responses are never cached.
+      security:
+        - authSession: []
+        - cartToken: []
+        - {}
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Current cart
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartResponse"
+        "304":
+          description: The client representation is still valid
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      tags: [cart]
+      operationId: cartClear
+      summary: Remove all cart items
+      security:
+        - authSession: []
+        - cartToken: []
+        - {}
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Cart cleared
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/cart/items:
+    post:
+      tags: [cart]
+      operationId: cartAddItem
+      summary: Add a variant to the cart
+      description: |
+        Creates the cart when needed and increases the quantity when the
+        variant is already present. Guests receive a cart_token cookie.
+      security:
+        - authSession: []
+        - cartToken: []
+        - {}
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CartAddItemRequest"
+      responses:
+        "200":
+          description: Updated cart
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/cart/items/{itemID}:
+    patch:
+      tags: [cart]
+      operationId: cartUpdateItem
+      summary: Set the quantity of a cart line
+      parameters:
+        - $ref: "#/components/parameters/CartItemID"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/CSRFToken"
+      security:
+        - authSession: []
+        - cartToken: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CartUpdateItemRequest"
+      responses:
+        "200":
+          description: Updated cart
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      tags: [cart]
+      operationId: cartRemoveItem
+      summary: Remove a line from the cart
+      parameters:
+        - $ref: "#/components/parameters/CartItemID"
+        - $ref: "#/components/parameters/CSRFToken"
+      security:
+        - authSession: []
+        - cartToken: []
+        - {}
+      responses:
+        "200":
+          description: Updated cart
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 components:
   headers:
     XRequestId:
@@ -3655,6 +3846,11 @@ components:
       type: apiKey
       in: cookie
       name: auth_session
+    cartToken:
+      type: apiKey
+      in: cookie
+      name: cart_token
+      description: Guest cart token; becomes __Host-cart_token when Secure is enabled without a cookie domain.
   parameters:
     CSRFToken:
       name: X-CSRF-Token
@@ -3665,6 +3861,13 @@ components:
         type: string
     SessionID:
       name: sessionID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CartItemID:
+      name: itemID
       in: path
       required: true
       schema:
@@ -6044,6 +6247,149 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/CatalogPublicCategory"
+    CartResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/Cart"
+    Cart:
+      type: object
+      required:
+        - currency
+        - version
+        - items
+        - item_count
+        - total_quantity
+        - unavailable_item_count
+        - subtotal_amount
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Omitted when the cart has not been persisted yet.
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Used as the ETag for If-Match and If-None-Match.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartLine"
+        item_count:
+          type: integer
+          minimum: 0
+        total_quantity:
+          type: integer
+          minimum: 0
+        unavailable_item_count:
+          type: integer
+          minimum: 0
+        subtotal_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Sum of available lines at current Catalog prices.
+        updated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: Present for guest carts only.
+    CartLine:
+      type: object
+      required:
+        - id
+        - variant_id
+        - product_id
+        - product_slug
+        - product_title
+        - variant_title
+        - sku
+        - quantity
+        - unit_price_amount
+        - added_unit_price_amount
+        - line_total_amount
+        - available
+        - price_changed
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        variant_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_slug:
+          type: string
+        product_title:
+          type: string
+        variant_title:
+          type: string
+        sku:
+          type: string
+        cover_asset_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+        unit_price_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Current Catalog price used for the line total.
+        added_unit_price_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Price recorded when the variant was added.
+        compare_at_amount:
+          type: integer
+          format: int64
+          minimum: 0
+        line_total_amount:
+          type: integer
+          format: int64
+          minimum: 0
+        available:
+          type: boolean
+        price_changed:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CartAddItemRequest:
+      type: object
+      required: [variant_id, quantity]
+      properties:
+        variant_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 999
+    CartUpdateItemRequest:
+      type: object
+      required: [quantity]
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 999
   responses:
     BadRequest:
       description: Malformed request

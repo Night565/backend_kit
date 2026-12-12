@@ -4,9 +4,9 @@
 общая инфраструктура для backend-части клиентских сайтов.
 
 Текущее состояние: реализованы **Core**, модули **Auth**, **Access**, **Media**,
-**Forms**, **Content** и **Notifications**, демонстрационное приложение
+**Forms**, **Content**, **SEO** и **Notifications**, демонстрационное приложение
 подтверждает архитектуру компиляцией, тестами и реальным запуском. Следующий
-этап — SEO и ecommerce.
+этап — ecommerce.
 
 ## Требования
 
@@ -71,6 +71,7 @@ modules/
   media/        # изображения, варианты, выдача, очистка
   forms/        # динамические формы, заявки, антиспам, очистка
   content/      # страницы, статьи, блоки, публикация, ревизии
+  seo/          # редиректы, sitemap и robots.txt
   notifications/ # email-шаблоны, правила, очередь и SMTP-доставка
 ```
 
@@ -268,6 +269,37 @@ curl localhost:8080/api/v1/content/public/pages/about
 Очистка истории и архива — `make content-cleanup`. Полный контракт —
 [core/docs/modules/content.md](core/docs/modules/content.md).
 
+## SEO
+
+Модуль `modules/seo` монтируется как `/api/v1/seo` и закрывает задачи, которые
+Content оставил за своими пределами:
+
+- `GET|POST /redirects`, `GET|PUT|DELETE /redirects/{id}` — управление
+  редиректами (exact и prefix, `301/302/307/308`);
+- `GET /resolve?path=/old` — публичный lookup для headless-фронтенда;
+- `GET /sitemap.xml`, `GET /sitemap-{part}.xml` — sitemap с индексом при
+  >50 000 URL;
+- `GET /robots.txt` — robots из конфига.
+
+Sitemap собирает статические URL и опубликованные записи Content через
+`PublishedRefs`; `noindex`-записи исключаются. Sitemap кэшируется, поддерживает
+stale-кэш при отказе источника, `ETag` и `304`. Редиректы защищены CSRF,
+`ETag`/`If-Match` и аудитом.
+
+```bash
+# публичный lookup
+curl 'localhost:8080/api/v1/seo/resolve?path=/old-page'
+
+# sitemap и robots
+curl localhost:8080/sitemap.xml
+curl localhost:8080/robots.txt
+```
+
+В демо sitemap/robots отдаются в корне, `SiteURL` указывает на фронтенд
+(`http://localhost:3000`). В production reverse proxy или фронтенд проксирует
+эти пути на backend. Полный контракт —
+[core/docs/modules/seo.md](core/docs/modules/seo.md).
+
 ## Notifications
 
 Модуль `modules/notifications` смонтирован как `/api/v1/notifications`. Он
@@ -434,6 +466,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 - [Модуль Media](core/docs/modules/media.md)
 - [Модуль Forms](core/docs/modules/forms.md)
 - [Модуль Content](core/docs/modules/content.md)
+- [Модуль SEO](core/docs/modules/seo.md)
 - [Модуль Notifications](core/docs/modules/notifications.md)
 - ADR: [репозиторий и Go](core/docs/decisions/0001-repository-and-go-version.md),
   [HTTP](core/docs/decisions/0002-http-stack.md),
@@ -449,6 +482,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [Forms](core/docs/decisions/0022-forms.md),
   [Notifications](core/docs/decisions/0023-notifications.md),
   [Content](core/docs/decisions/0026-content.md),
+  [SEO](core/docs/decisions/0027-seo.md),
   [Password reset](core/docs/decisions/0024-password-reset.md),
   [Out-of-order migrations](core/docs/decisions/0025-out-of-order-migrations.md),
   [OpenAPI](core/docs/decisions/0015-openapi-contract.md),

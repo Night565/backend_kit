@@ -1,8 +1,10 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	stderrors "errors"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -186,6 +188,42 @@ func (r *fakeEntries) GetPublished(_ context.Context, entryType domain.EntryType
 		}, nil
 	}
 	return domain.PublishedEntry{}, ports.ErrNotFound
+}
+
+func (r *fakeEntries) ListPublishedRefs(_ context.Context, filter ports.PublishedRefFilter) ([]ports.PublishedRef, error) {
+	refs := make([]ports.PublishedRef, 0)
+	for _, entry := range r.store.entries {
+		if entry.Status != domain.StatusPublished || entry.PublishedAt == nil || entry.PublishedAt.After(filter.Now) {
+			continue
+		}
+		if !filter.Cursor.PublishedAt.IsZero() {
+			if entry.PublishedAt.Before(filter.Cursor.PublishedAt) ||
+				(entry.PublishedAt.Equal(filter.Cursor.PublishedAt) && bytes.Compare(entry.ID[:], filter.Cursor.ID[:]) <= 0) {
+				continue
+			}
+		}
+		noIndex := false
+		if entry.Published != nil {
+			noIndex = entry.Published.SEO.NoIndex
+		}
+		refs = append(refs, ports.PublishedRef{
+			EntryID:     entry.ID,
+			Type:        entry.Type,
+			Slug:        entry.PublishedSlug,
+			PublishedAt: *entry.PublishedAt,
+			NoIndex:     noIndex,
+		})
+	}
+	sort.Slice(refs, func(left, right int) bool {
+		if refs[left].PublishedAt.Equal(refs[right].PublishedAt) {
+			return bytes.Compare(refs[left].EntryID[:], refs[right].EntryID[:]) < 0
+		}
+		return refs[left].PublishedAt.Before(refs[right].PublishedAt)
+	})
+	if len(refs) > filter.Limit {
+		refs = refs[:filter.Limit]
+	}
+	return refs, nil
 }
 
 func (r *fakeEntries) ListPublished(_ context.Context, filter ports.PublishedListFilter) ([]domain.PublishedEntry, error) {

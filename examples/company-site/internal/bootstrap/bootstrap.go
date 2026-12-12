@@ -82,6 +82,11 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
+	seoModule, err := NewSEOModule(cfg, log, pool, clock.New(), accessModule, contentModule)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+
 	notificationsModule, err := NewNotificationsModule(cfg, log, pool, clock.New(), accessModule, bus)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
@@ -108,12 +113,16 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 	}
 
 	modules := httpapi.Modules{
-		AuthHandler:    authModule.Handler(),
-		AuthMiddleware: authModule.Middleware,
-		AccessHandler:  accessModule.Handler(),
-		MediaHandler:   mediaModule.Handler(),
-		FormsHandler:   formsModule.Handler(),
-		ContentHandler: contentModule.Handler(),
+		AuthHandler:           authModule.Handler(),
+		AuthMiddleware:        authModule.Middleware,
+		AccessHandler:         accessModule.Handler(),
+		MediaHandler:          mediaModule.Handler(),
+		FormsHandler:          formsModule.Handler(),
+		ContentHandler:        contentModule.Handler(),
+		SEOHandler:            seoModule.Handler(),
+		SEOSitemapHandler:     seoModule.SitemapHandler(),
+		SEORobotsHandler:      seoModule.RobotsHandler(),
+		SEORedirectMiddleware: seoModule.RedirectMiddleware,
 	}
 	if notificationsModule != nil {
 		modules.NotificationsHandler = notificationsModule.Handler()

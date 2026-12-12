@@ -147,8 +147,11 @@ router.Mount("/api/v1/content", contentModule.Handler())
 ```
 
 `canonical_url` — только абсолютный `http(s)` или пустая строка. `og_asset_id` —
-ссылка на Media. Sitemap, redirects и robots остаются ответственностью будущего
-SEO-модуля.
+ссылка на Media. Sitemap, redirects и robots — ответственность модуля SEO.
+
+Для sitemap Content публикует read-only метод `PublishedRefs`: он возвращает
+только записи с `status='published'` и `published_at <= now()`, включая флаг
+`noindex` из опубликованной ревизии. Модуль SEO не читает таблицы Content.
 
 ## Ревизии
 

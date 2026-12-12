@@ -18,6 +18,7 @@ import (
 	"github.com/Night565/backend_kit/modules/forms"
 	"github.com/Night565/backend_kit/modules/media"
 	"github.com/Night565/backend_kit/modules/notifications"
+	"github.com/Night565/backend_kit/modules/seo"
 
 	"github.com/Night565/backend_kit/examples/company-site/internal/appconfig"
 	"github.com/Night565/backend_kit/examples/company-site/internal/httpapi"
@@ -150,14 +151,31 @@ func testModules(t *testing.T) httpapi.Modules {
 		t.Fatalf("notifications.New: %v", err)
 	}
 
+	seoModule, err := seo.New(seo.Config{
+		DB:           pool,
+		Logger:       logger.Nop(),
+		Access:       accessModule,
+		SiteURL:      "https://example.com",
+		CSRF:         seo.CSRFConfig{Disable: true},
+		MaxBodyBytes: 65536,
+		Robots:       seo.RobotsConfig{DisallowAll: true},
+	})
+	if err != nil {
+		t.Fatalf("seo.New: %v", err)
+	}
+
 	return httpapi.Modules{
-		AuthHandler:          authModule.Handler(),
-		AuthMiddleware:       authModule.Middleware,
-		AccessHandler:        accessModule.Handler(),
-		MediaHandler:         mediaModule.Handler(),
-		FormsHandler:         formsModule.Handler(),
-		ContentHandler:       contentModule.Handler(),
-		NotificationsHandler: notificationsModule.Handler(),
+		AuthHandler:           authModule.Handler(),
+		AuthMiddleware:        authModule.Middleware,
+		AccessHandler:         accessModule.Handler(),
+		MediaHandler:          mediaModule.Handler(),
+		FormsHandler:          formsModule.Handler(),
+		ContentHandler:        contentModule.Handler(),
+		SEOHandler:            seoModule.Handler(),
+		SEOSitemapHandler:     seoModule.SitemapHandler(),
+		SEORobotsHandler:      seoModule.RobotsHandler(),
+		SEORedirectMiddleware: seoModule.RedirectMiddleware,
+		NotificationsHandler:  notificationsModule.Handler(),
 	}
 }
 

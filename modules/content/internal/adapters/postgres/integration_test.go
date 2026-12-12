@@ -161,6 +161,17 @@ func TestStoreFlow(t *testing.T) {
 	if _, err := store.Entries().GetPublished(ctx, domain.EntryTypePage, "about", now.Add(3*time.Minute)); !errors.Is(err, ports.ErrNotFound) {
 		t.Fatalf("old slug error = %v, want not found", err)
 	}
+
+	refs, err := store.Entries().ListPublishedRefs(ctx, ports.PublishedRefFilter{
+		Now:   now.Add(3 * time.Minute),
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatalf("ListPublishedRefs() error = %v", err)
+	}
+	if len(refs) != 1 || refs[0].EntryID != entry.ID || refs[0].Slug != "about-v2" || refs[0].Type != domain.EntryTypePage || refs[0].NoIndex {
+		t.Fatalf("refs = %+v", refs)
+	}
 }
 
 func TestStorePublishSlugConflict(t *testing.T) {

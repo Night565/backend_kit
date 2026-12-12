@@ -73,10 +73,10 @@ func TestMigrationsContainsContentFiles(t *testing.T) {
 			files = append(files, entry.Name())
 		}
 	}
-	if len(files) != 2 {
-		t.Fatalf("sql migrations = %d, want 2 (%v)", len(files), files)
+	if len(files) != 3 {
+		t.Fatalf("sql migrations = %d, want 3 (%v)", len(files), files)
 	}
-	for _, want := range []string{"05001_content_entries.sql", "05002_content_revisions.sql"} {
+	for _, want := range []string{"05001_content_entries.sql", "05002_content_revisions.sql", "05003_content_published_refs_idx.sql"} {
 		found := false
 		for _, file := range files {
 			if file == want {

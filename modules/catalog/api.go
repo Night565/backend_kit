@@ -66,6 +66,20 @@ type SitemapRefsPage struct {
 	NextCursor string
 }
 
+type VariantSnapshot struct {
+	ID              uuid.UUID
+	ProductID       uuid.UUID
+	ProductSlug     string
+	ProductTitle    string
+	Title           string
+	SKU             string
+	PriceAmount     int64
+	CompareAtAmount *int64
+	Currency        string
+	Available       bool
+	CoverAssetID    *uuid.UUID
+}
+
 type SchemaIssue struct {
 	ProductID uuid.UUID
 	Slug      string

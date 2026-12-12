@@ -83,6 +83,20 @@ type SitemapRef struct {
 	NoIndex   bool
 }
 
+type VariantSnapshot struct {
+	ID              uuid.UUID
+	ProductID       uuid.UUID
+	ProductSlug     string
+	ProductTitle    string
+	Title           string
+	SKU             string
+	PriceAmount     int64
+	CompareAtAmount *int64
+	Currency        string
+	Available       bool
+	CoverAssetID    *uuid.UUID
+}
+
 type SitemapCursor struct {
 	Kind string
 	Slug string
@@ -100,6 +114,7 @@ type ProductRepository interface {
 	GetForUpdate(ctx context.Context, id uuid.UUID) (domain.Product, error)
 	GetPublished(ctx context.Context, slug string, now time.Time) (domain.Product, error)
 	List(ctx context.Context, filter ProductListFilter) ([]ProductListItem, error)
+	VariantsByIDs(ctx context.Context, ids []uuid.UUID, now time.Time) ([]VariantSnapshot, error)
 	Update(ctx context.Context, product domain.Product, expectedVersion int64) (domain.Product, error)
 	MarkPublished(ctx context.Context, id uuid.UUID, expectedVersion int64, publishedAt, at time.Time) (domain.Product, error)
 	ClearPublication(ctx context.Context, id uuid.UUID, expectedVersion int64, status domain.Status, at time.Time) (domain.Product, error)

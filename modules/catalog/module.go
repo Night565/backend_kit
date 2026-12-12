@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/Night565/backend_kit/core/clock"
 	"github.com/Night565/backend_kit/core/logger"
 	"github.com/Night565/backend_kit/modules/catalog/internal/adapters/audit"
@@ -151,4 +153,28 @@ func (m *Module) SitemapRefs(ctx context.Context, cursor string, limit int) (Sit
 		})
 	}
 	return SitemapRefsPage{Refs: refs, NextCursor: result.NextCursor}, nil
+}
+
+func (m *Module) Variants(ctx context.Context, ids []uuid.UUID) ([]VariantSnapshot, error) {
+	variants, err := m.service.Variants(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	snapshots := make([]VariantSnapshot, 0, len(variants))
+	for _, variant := range variants {
+		snapshots = append(snapshots, VariantSnapshot{
+			ID:              variant.ID,
+			ProductID:       variant.ProductID,
+			ProductSlug:     variant.ProductSlug,
+			ProductTitle:    variant.ProductTitle,
+			Title:           variant.Title,
+			SKU:             variant.SKU,
+			PriceAmount:     variant.PriceAmount,
+			CompareAtAmount: variant.CompareAtAmount,
+			Currency:        variant.Currency,
+			Available:       variant.Available,
+			CoverAssetID:    variant.CoverAssetID,
+		})
+	}
+	return snapshots, nil
 }

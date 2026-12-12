@@ -12,8 +12,8 @@
 - Архитектура: модульный монолит + Clean Architecture + прагматичный CQRS.
 - Go 1.26+ (toolchain 1.26.12), PostgreSQL, `net/http` + `chi/v5`, `pgx/v5`, `goose`.
 - Текущее состояние: готовы Core, модули Auth, Access, Media, Forms, Content,
-  Catalog, SEO и Notifications, демо `examples/company-site`. Следующий этап —
-  Cart, Orders и Payments. Публичный API модулей ещё не стабилизирован (`v0.x`).
+  Catalog, Cart, SEO и Notifications, демо `examples/company-site`. Следующий
+  этап — Orders и Payments. Публичный API модулей ещё не стабилизирован (`v0.x`).
 
 Подробности: `README.md`, `core/docs/architecture/overview.md`,
 `core/docs/module-guidelines.md`, ADR в `core/docs/decisions/`.
@@ -47,6 +47,7 @@ make forms-cleanup          # очистка спама и удалённых з
 make content-cleanup        # обрезка старых ревизий и архивных записей Content
 make catalog-cleanup        # очистка архивных товаров и категорий Catalog
 make catalog-schema-check   # проверка товаров на соответствие схеме Catalog
+make cart-cleanup           # очистка истёкших гостевых и пустых корзин Cart
 make notifications-cleanup  # очистка терминальных доставок Notifications
 make auth-cleanup           # очистка reset-токенов и истёкших сессий Auth
 ```
@@ -82,6 +83,8 @@ modules/
   media/             # изображения и варианты
   forms/             # формы и заявки
   content/           # страницы, статьи, публикация, ревизии
+  catalog/           # товары, категории, варианты, цены
+  cart/              # гостевые и пользовательские корзины
   seo/               # redirects, sitemap, robots
   notifications/     # email-шаблоны, правила, доставка
 examples/company-site/  # демо: composition root, роутер, миграция, CLI

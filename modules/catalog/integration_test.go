@@ -149,3 +149,182 @@ func dsnWithSearchPath(dsn, schema string) (string, error) {
 	parsed.RawQuery = query.Encode()
 	return parsed.String(), nil
 }
+
+func TestCatalogVariantsLookup(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	ctx := context.Background()
+	adminDB, err := database.OpenSQL(dsn)
+	if err != nil {
+		t.Fatalf("open admin database: %v", err)
+	}
+	defer func() { _ = adminDB.Close() }()
+
+	schema := "catalog_variants_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16]
+	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+	defer func() {
+		_, _ = adminDB.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	}()
+
+	testDSN, err := dsnWithSearchPath(dsn, schema)
+	if err != nil {
+		t.Fatalf("build dsn: %v", err)
+	}
+	migrationDB, err := database.OpenSQL(testDSN)
+	if err != nil {
+		t.Fatalf("open migration database: %v", err)
+	}
+	defer func() { _ = migrationDB.Close() }()
+
+	runner, err := kitmigrations.NewMulti(migrationDB, []kitmigrations.Source{
+		{Name: "catalog", FS: catalog.Migrations()},
+	}, kitmigrations.Config{}, logger.Nop())
+	if err != nil {
+		t.Fatalf("create migration runner: %v", err)
+	}
+	if _, err := runner.Up(ctx); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+
+	pool, err := database.Open(ctx, database.Config{DSN: testDSN})
+	if err != nil {
+		t.Fatalf("open pool: %v", err)
+	}
+	defer pool.Close()
+
+	module, err := catalog.New(catalog.Config{
+		DB:       pool,
+		Logger:   logger.Nop(),
+		Access:   allowAll{},
+		Currency: "RUB",
+		CSRF:     catalog.CSRFConfig{Disable: true},
+	})
+	if err != nil {
+		t.Fatalf("catalog.New: %v", err)
+	}
+
+	now := time.Now().UTC()
+	publishedAt := now.Add(-time.Hour)
+	publishedProductID := uuid.New()
+	if _, err := migrationDB.ExecContext(ctx, `
+		INSERT INTO catalog_products (
+			id, slug, title, status, currency, published_at, created_at, updated_at
+		)
+		VALUES ($1, 'published', 'Published', 'published', 'RUB', $2, $3, $3)`,
+		publishedProductID, publishedAt, now); err != nil {
+		t.Fatalf("insert published product: %v", err)
+	}
+
+	availableID := uuid.New()
+	if _, err := migrationDB.ExecContext(ctx, `
+		INSERT INTO catalog_product_variants (
+			id, product_id, sku, title, price_amount, compare_at_amount, available, created_at, updated_at
+		)
+		VALUES ($1, $2, 'PUB-A', 'Black', 1000, 1200, true, $3, $3)`,
+		availableID, publishedProductID, now); err != nil {
+		t.Fatalf("insert available variant: %v", err)
+	}
+
+	unavailableID := uuid.New()
+	if _, err := migrationDB.ExecContext(ctx, `
+		INSERT INTO catalog_product_variants (
+			id, product_id, sku, title, price_amount, available, created_at, updated_at
+		)
+		VALUES ($1, $2, 'PUB-B', 'White', 1100, false, $3, $3)`,
+		unavailableID, publishedProductID, now); err != nil {
+		t.Fatalf("insert unavailable variant: %v", err)
+	}
+
+	archivedID := uuid.New()
+	if _, err := migrationDB.ExecContext(ctx, `
+		INSERT INTO catalog_product_variants (
+			id, product_id, sku, price_amount, archived_at, created_at, updated_at
+		)
+		VALUES ($1, $2, 'PUB-C', 1200, $3, $3, $3)`,
+		archivedID, publishedProductID, now); err != nil {
+		t.Fatalf("insert archived variant: %v", err)
+	}
+
+	draftProductID := uuid.New()
+	if _, err := migrationDB.ExecContext(ctx, `
+		INSERT INTO catalog_products (id, slug, title, currency, created_at, updated_at)
+		VALUES ($1, 'draft', 'Draft', 'RUB', $2, $2)`, draftProductID, now); err != nil {
+		t.Fatalf("insert draft product: %v", err)
+	}
+	draftVariantID := uuid.New()
+	if _, err := migrationDB.ExecContext(ctx, `
+		INSERT INTO catalog_product_variants (
+			id, product_id, sku, price_amount, created_at, updated_at
+		)
+		VALUES ($1, $2, 'DRAFT-A', 1300, $3, $3)`,
+		draftVariantID, draftProductID, now); err != nil {
+		t.Fatalf("insert draft variant: %v", err)
+	}
+
+	coverAssetID := uuid.New()
+	if _, err := migrationDB.ExecContext(ctx, `
+		INSERT INTO catalog_product_images (product_id, asset_id, alt, position)
+		VALUES ($1, $2, 'cover', 0), ($1, $3, 'other', 1)`,
+		publishedProductID, coverAssetID, uuid.New()); err != nil {
+		t.Fatalf("insert product images: %v", err)
+	}
+
+	missingID := uuid.New()
+	variants, err := module.Variants(ctx, []uuid.UUID{
+		availableID,
+		unavailableID,
+		archivedID,
+		draftVariantID,
+		missingID,
+		availableID,
+	})
+	if err != nil {
+		t.Fatalf("Variants: %v", err)
+	}
+	if len(variants) != 4 {
+		t.Fatalf("variants = %d, want 4", len(variants))
+	}
+
+	byID := make(map[uuid.UUID]catalog.VariantSnapshot, len(variants))
+	for _, variant := range variants {
+		byID[variant.ID] = variant
+	}
+
+	available, ok := byID[availableID]
+	if !ok {
+		t.Fatal("available variant is missing")
+	}
+	if !available.Available {
+		t.Fatal("available variant must be available")
+	}
+	if available.ProductSlug != "published" || available.ProductTitle != "Published" || available.Title != "Black" {
+		t.Fatalf("available variant fields = %+v", available)
+	}
+	if available.PriceAmount != 1000 || available.CompareAtAmount == nil || *available.CompareAtAmount != 1200 {
+		t.Fatalf("available variant price = %+v", available)
+	}
+	if available.Currency != "RUB" {
+		t.Fatalf("available variant currency = %q", available.Currency)
+	}
+	if available.CoverAssetID == nil || *available.CoverAssetID != coverAssetID {
+		t.Fatalf("available variant cover = %v", available.CoverAssetID)
+	}
+
+	if byID[unavailableID].Available {
+		t.Fatal("unavailable variant must not be available")
+	}
+	if byID[archivedID].Available {
+		t.Fatal("archived variant must not be available")
+	}
+	if byID[draftVariantID].Available {
+		t.Fatal("draft product variant must not be available")
+	}
+	if _, ok := byID[missingID]; ok {
+		t.Fatal("missing variant must not be returned")
+	}
+}

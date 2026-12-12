@@ -87,6 +87,11 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 
+	cartModule, err := NewCartModule(cfg, log, pool, clock.New(), catalogModule, bus)
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+
 	seoModule, err := NewSEOModule(cfg, log, pool, clock.New(), accessModule, contentModule, catalogModule)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
@@ -125,6 +130,7 @@ func Run(ctx context.Context, cfg *appconfig.Config) error {
 		FormsHandler:          formsModule.Handler(),
 		ContentHandler:        contentModule.Handler(),
 		CatalogHandler:        catalogModule.Handler(),
+		CartHandler:           cartModule.Handler(),
 		SEOHandler:            seoModule.Handler(),
 		SEOSitemapHandler:     seoModule.SitemapHandler(),
 		SEORobotsHandler:      seoModule.RobotsHandler(),

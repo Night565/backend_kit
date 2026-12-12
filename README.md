@@ -4,9 +4,9 @@
 общая инфраструктура для backend-части клиентских сайтов.
 
 Текущее состояние: реализованы **Core**, модули **Auth**, **Access**, **Media**,
-**Forms**, **Content**, **Catalog**, **SEO** и **Notifications**,
+**Forms**, **Content**, **Catalog**, **Cart**, **SEO** и **Notifications**,
 демонстрационное приложение подтверждает архитектуру компиляцией, тестами и
-реальным запуском. Следующий этап — Cart, Orders и Payments.
+реальным запуском. Следующий этап — Orders и Payments.
 
 ## Требования
 
@@ -72,6 +72,7 @@ modules/
   forms/        # динамические формы, заявки, антиспам, очистка
   content/      # страницы, статьи, блоки, публикация, ревизии
   catalog/      # категории, товары, варианты, цены и витрина
+  cart/         # гостевые и пользовательские корзины, merge и очистка
   seo/          # редиректы, sitemap и robots.txt
   notifications/ # email-шаблоны, правила, очередь и SMTP-доставка
 ```
@@ -315,6 +316,39 @@ Sitemap получает товары и видимые категории че�
 `make catalog-cleanup`. Полный контракт —
 [core/docs/modules/catalog.md](core/docs/modules/catalog.md).
 
+## Cart
+
+Модуль `modules/cart` смонтирован как `/api/v1/cart`:
+
+- `GET /` — текущая корзина, `ETag` и `If-None-Match`;
+- `POST /items` — добавить вариант;
+- `PATCH /items/{itemID}` — установить количество, нужен `If-Match`;
+- `DELETE /items/{itemID}` — удалить строку;
+- `DELETE /` — очистить корзину.
+
+Гостевая корзина живёт на httpOnly-cookie `cart_token`; в БД хранится только
+SHA-256 токена. После входа гостевая корзина автоматически вливается в
+пользовательскую. Цена в ответе — актуальная из Catalog, а цена на момент
+добавления и флаг `price_changed` позволяют показать изменение. Недоступная
+строка остаётся в корзине, но не входит в `subtotal_amount`.
+
+```bash
+# гостевая корзина: первый GET выдаёт CSRF-cookie, POST создаёт корзину
+curl -c /tmp/cart-cookies -b /tmp/cart-cookies localhost:8080/api/v1/cart
+CART_CSRF=$(awk '$6 == "csrf_token" {print $7}' /tmp/cart-cookies)
+curl -c /tmp/cart-cookies -b /tmp/cart-cookies \
+  -H "X-CSRF-Token: $CART_CSRF" -H 'Content-Type: application/json' \
+  -d '{"variant_id":"33333333-3333-7333-8333-333333333333","quantity":2}' \
+  localhost:8080/api/v1/cart/items
+
+# прочитать корзину и ETag
+curl -i -b /tmp/cart-cookies localhost:8080/api/v1/cart
+```
+
+Мутации защищены CSRF и rate limit. Событие `cart.updated` публикуется после
+коммита. Очистка старых гостевых и пустых корзин — `make cart-cleanup`. Полный
+контракт — [core/docs/modules/cart.md](core/docs/modules/cart.md).
+
 ## SEO
 
 Модуль `modules/seo` монтируется как `/api/v1/seo` и закрывает задачи, которые
@@ -470,6 +504,7 @@ router.Use(httpx.Tracing(httpx.TracingConfig{
 | `make content-cleanup` | обрезать старые ревизии и архивные записи Content |
 | `make catalog-cleanup` | удалить архивные товары и категории Catalog |
 | `make catalog-schema-check` | проверить товары на соответствие схеме Catalog |
+| `make cart-cleanup` | удалить истёкшие гостевые и пустые корзины Cart |
 | `make notifications-cleanup` | очистить терминальные доставки Notifications |
 | `make auth-cleanup` | удалить старые reset-токены и истёкшие сессии Auth |
 
@@ -517,6 +552,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
 - [Модуль SEO](core/docs/modules/seo.md)
 - [Модуль Notifications](core/docs/modules/notifications.md)
 - [Модуль Catalog](core/docs/modules/catalog.md)
+- [Модуль Cart](core/docs/modules/cart.md)
 - ADR: [репозиторий и Go](core/docs/decisions/0001-repository-and-go-version.md),
   [HTTP](core/docs/decisions/0002-http-stack.md),
   [БД и миграции](core/docs/decisions/0003-database-and-migrations.md),
@@ -533,6 +569,7 @@ Content-Type, 422 — ошибка валидации, 429 — лимит, 500/5
   [Content](core/docs/decisions/0026-content.md),
   [SEO](core/docs/decisions/0027-seo.md),
   [Catalog](core/docs/decisions/0028-catalog.md),
+  [Cart](core/docs/decisions/0029-cart.md),
   [Password reset](core/docs/decisions/0024-password-reset.md),
   [Out-of-order migrations](core/docs/decisions/0025-out-of-order-migrations.md),
   [OpenAPI](core/docs/decisions/0015-openapi-contract.md),

@@ -6,14 +6,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Night565/backend_kit/core/httpx/prommetrics"
 	"github.com/Night565/backend_kit/core/logger"
 	"github.com/Night565/backend_kit/modules/access"
 	"github.com/Night565/backend_kit/modules/auth"
+	"github.com/Night565/backend_kit/modules/cart"
 	"github.com/Night565/backend_kit/modules/catalog"
 	"github.com/Night565/backend_kit/modules/content"
 	"github.com/Night565/backend_kit/modules/forms"
@@ -150,6 +153,21 @@ func testModules(t *testing.T) httpapi.Modules {
 		t.Fatalf("catalog.New: %v", err)
 	}
 
+	cartModule, err := cart.New(cart.Config{
+		DB:       pool,
+		Logger:   logger.Nop(),
+		Catalog:  contractCartCatalog{module: catalogModule},
+		Currency: "RUB",
+		CSRF:     cart.CSRFConfig{Disable: true},
+		Cookie:   cart.CookieConfig{MaxAge: time.Hour},
+		RateLimit: cart.RateLimitConfig{
+			Disable: true,
+		},
+	})
+	if err != nil {
+		t.Fatalf("cart.New: %v", err)
+	}
+
 	notificationsModule, err := notifications.New(notifications.Config{
 		DB:     pool,
 		Logger: logger.Nop(),
@@ -184,6 +202,7 @@ func testModules(t *testing.T) httpapi.Modules {
 		FormsHandler:          formsModule.Handler(),
 		ContentHandler:        contentModule.Handler(),
 		CatalogHandler:        catalogModule.Handler(),
+		CartHandler:           cartModule.Handler(),
 		SEOHandler:            seoModule.Handler(),
 		SEOSitemapHandler:     seoModule.SitemapHandler(),
 		SEORobotsHandler:      seoModule.RobotsHandler(),
@@ -200,6 +219,34 @@ type contractNotifier struct{}
 
 func (contractNotifier) PasswordResetRequested(context.Context, auth.PasswordResetEvent) error {
 	return nil
+}
+
+type contractCartCatalog struct {
+	module *catalog.Module
+}
+
+func (c contractCartCatalog) Variants(ctx context.Context, ids []uuid.UUID) ([]cart.Variant, error) {
+	variants, err := c.module.Variants(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]cart.Variant, 0, len(variants))
+	for _, variant := range variants {
+		result = append(result, cart.Variant{
+			ID:              variant.ID,
+			ProductID:       variant.ProductID,
+			ProductSlug:     variant.ProductSlug,
+			ProductTitle:    variant.ProductTitle,
+			VariantTitle:    variant.Title,
+			SKU:             variant.SKU,
+			PriceAmount:     variant.PriceAmount,
+			CompareAtAmount: variant.CompareAtAmount,
+			Currency:        variant.Currency,
+			Available:       variant.Available,
+			CoverAssetID:    variant.CoverAssetID,
+		})
+	}
+	return result, nil
 }
 
 func TestOpenAPISpecIsServed(t *testing.T) {

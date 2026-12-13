@@ -27,6 +27,36 @@ const productListColumns = `p.id, p.slug, p.title, p.short_description, p.status
 	) AS cover_asset_id`
 
 func (r *productRepository) List(ctx context.Context, filter ports.ProductListFilter) ([]ports.ProductListItem, error) {
+	query, args, err := r.buildListQuery(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list catalog products: %w", err)
+	}
+	defer rows.Close()
+
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	products := make([]ports.ProductListItem, 0, limit)
+	for rows.Next() {
+		item, err := scanProductListItem(rows)
+		if err != nil {
+			return nil, fmt.Errorf("postgres: scan catalog product list item: %w", err)
+		}
+		products = append(products, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("postgres: iterate catalog products: %w", err)
+	}
+	return products, nil
+}
+
+func (r *productRepository) buildListQuery(ctx context.Context, filter ports.ProductListFilter) (string, []any, error) {
 	query := strings.Builder{}
 	args := make([]any, 0, 14)
 	addArg := func(value any) string {
@@ -37,7 +67,7 @@ func (r *productRepository) List(ctx context.Context, filter ports.ProductListFi
 	if filter.CategorySlug != "" {
 		categoryID, err := r.resolveCategoryID(ctx, filter.CategorySlug, filter.Public)
 		if err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		args = append(args, categoryID)
 		query.WriteString(`WITH RECURSIVE subtree AS (
@@ -156,24 +186,7 @@ func (r *productRepository) List(ctx context.Context, filter ports.ProductListFi
 	}
 	query.WriteString(" LIMIT " + addArg(limit))
 
-	rows, err := r.db.Query(ctx, query.String(), args...)
-	if err != nil {
-		return nil, fmt.Errorf("postgres: list catalog products: %w", err)
-	}
-	defer rows.Close()
-
-	products := make([]ports.ProductListItem, 0, limit)
-	for rows.Next() {
-		item, err := scanProductListItem(rows)
-		if err != nil {
-			return nil, fmt.Errorf("postgres: scan catalog product list item: %w", err)
-		}
-		products = append(products, item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("postgres: iterate catalog products: %w", err)
-	}
-	return products, nil
+	return query.String(), args, nil
 }
 
 func (r *productRepository) resolveCategoryID(ctx context.Context, slug string, public bool) (uuid.UUID, error) {

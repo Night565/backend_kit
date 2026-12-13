@@ -14,6 +14,7 @@ import (
 	"github.com/Night565/backend_kit/core/logger"
 	kitmigrations "github.com/Night565/backend_kit/core/migrations"
 	"github.com/Night565/backend_kit/modules/catalog"
+	"github.com/Night565/backend_kit/modules/catalog/catalogcheck"
 )
 
 func TestCatalogMigrations(t *testing.T) {
@@ -206,6 +207,37 @@ func TestCatalogVariantsLookup(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("catalog.New: %v", err)
+	}
+
+	actorID := uuid.New()
+	createdCategory, err := module.CreateCategory(ctx, catalog.CreateCategoryInput{
+		ActorID: actorID,
+		CategoryInput: catalogcheck.CategoryInput{
+			Slug:  "seed-category",
+			Title: "Seed category",
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateCategory: %v", err)
+	}
+	createdProduct, err := module.CreateProduct(ctx, catalog.CreateProductInput{
+		ActorID: actorID,
+		ProductInput: catalogcheck.ProductInput{
+			Slug:        "seed-product",
+			Title:       "Seed product",
+			CategoryIDs: []uuid.UUID{createdCategory.ID},
+			Variants: []catalogcheck.VariantDraft{{
+				SKU:         "SEED-1",
+				PriceAmount: 1000,
+				Available:   true,
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateProduct: %v", err)
+	}
+	if createdProduct.Status != "draft" || createdProduct.Version != 1 || createdProduct.PriceFromAmount == nil {
+		t.Fatalf("created product = %+v", createdProduct)
 	}
 
 	now := time.Now().UTC()

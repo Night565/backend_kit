@@ -14,6 +14,18 @@
 - PostgreSQL 14+ (или Docker)
 - Redis 7+ (опционально, для общего rate limit между инстансами)
 
+## Установка и версии
+
+Модуль публикуется тегами SemVer через Go module proxy:
+
+```bash
+go get github.com/Night565/backend_kit@v0.1.0
+```
+
+Пока API модулей не стабилизирован, используются версии `v0.x`: ломающие
+изменения допускаются в minor-версии. Перед обновлением читайте release notes и
+`core/docs/decisions/`.
+
 ## Быстрый старт
 
 ```bash
@@ -342,6 +354,48 @@ curl localhost:8080/api/v1/catalog/public/products/tshirt
 События `catalog.product.published`, `catalog.product.scheduled`,
 `catalog.product.unpublished`, `catalog.product.updated` и
 `catalog.*.slug_changed` публикуются после коммита.
+
+### Сервисный API и проверка данных вне HTTP
+
+Для seed-скриптов и внутренних задач модуль предоставляет методы без HTTP:
+
+```go
+category, err := catalogModule.CreateCategory(ctx, catalog.CreateCategoryInput{
+    ActorID: adminID,
+    CategoryInput: catalogcheck.CategoryInput{Slug: "clothing", Title: "Одежда"},
+})
+product, err := catalogModule.CreateProduct(ctx, catalog.CreateProductInput{
+    ActorID: adminID,
+    ProductInput: catalogcheck.ProductInput{
+        Slug:        "tshirt",
+        Title:       "Футболка",
+        CategoryIDs: []uuid.UUID{category.ID},
+        Variants: []catalogcheck.VariantDraft{{
+            SKU: "TSHIRT-1", PriceAmount: 199900, Available: true,
+        }},
+    },
+})
+```
+
+Пакет `modules/catalog/catalogcheck` экспортирует `ValidateProduct`,
+`NormalizeProduct`, `ValidateCategory` и `NormalizeCategory`. Ими можно проверять
+данные до записи в БД, не поднимая HTTP и не создавая модуль.
+
+### Бенчмарки и план запросов
+
+```bash
+TEST_DATABASE_URL='postgres://studio:studio@localhost:5432/backend_kit?sslmode=disable' \
+  go test ./modules/catalog/internal/adapters/postgres \
+  -run TestProductListQueryPlan -bench BenchmarkProductList -benchtime=1x
+```
+
+Бенчмарк наполняет временную схему 1000 товарами и измеряет публичный,
+административный и категорийный списки. `TestProductListQueryPlan` проверяет,
+что публичный список использует индекс. При росте каталога следующие кандидаты
+на денормализацию — `available` и `cover_asset_id`, которые сейчас считаются
+подзапросами на каждый список.
+
+Полный шаблон приложения для копирования — [templates/company-site](templates/company-site/README.md).
 Sitemap получает товары и видимые категории через `SitemapRefs`. Очистка архива —
 `make catalog-cleanup`. Полный контракт —
 [core/docs/modules/catalog.md](core/docs/modules/catalog.md).

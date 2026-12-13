@@ -545,6 +545,35 @@ type VariantSnapshot struct {
 - метод не требует прав и не публикуется как HTTP endpoint: это внутренний
   Go-контракт для соседних модулей.
 
+## Сервисный API и catalogcheck
+
+Помимо HTTP и `Variants`, модуль отдаёт методы для seed-скриптов:
+
+```go
+func (m *Module) CreateCategory(ctx context.Context, in CreateCategoryInput) (Category, error)
+func (m *Module) CreateProduct(ctx context.Context, in CreateProductInput) (Product, error)
+```
+
+`ActorID` обязателен: создание пишется в audit. Входные DTO описаны в
+`modules/catalog/catalogcheck`, чтобы те же данные можно было проверить без
+HTTP и БД:
+
+```go
+catalogcheck.ValidateProduct(input, catalogcheck.Options{Schema: schema, Limits: limits})
+catalogcheck.NormalizeCategory(input)
+```
+
+Ошибки валидации возвращаются через `core/errors` с `validation_failed` и
+field details.
+
+## Проверки PostgreSQL
+
+`TestCatalogFlow` покрывает каждый HTTP-маршрут модуля, включая административный
+список товаров без `status`. `BenchmarkProductList` и
+`TestProductListQueryPlan` проверяют публичный, административный и категорийный
+списки на временной схеме с 1000 товарами. `available` и `cover_asset_id`
+считаются подзапросами; при росте каталога их стоит денормализовать.
+
 ## Вне v1
 
 Складские количества и резервы, мультивалютность, ревизии и staged-публикация,

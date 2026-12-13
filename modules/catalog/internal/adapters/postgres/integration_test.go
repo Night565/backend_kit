@@ -199,6 +199,18 @@ func TestStoreFlow(t *testing.T) {
 		t.Fatalf("draft = %+v", draft)
 	}
 
+	adminList, err := store.Products().List(ctx, ports.ProductListFilter{
+		Sort:  domain.ProductSortNew,
+		Now:   now,
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatalf("admin List() without status error = %v", err)
+	}
+	if len(adminList) != 1 || adminList[0].Slug != "tshirt" || adminList[0].Status != domain.StatusDraft {
+		t.Fatalf("admin list without status = %+v", adminList)
+	}
+
 	archived, err := store.Products().ClearPublication(ctx, product.ID, draft.Version, domain.StatusArchived, now)
 	if err != nil {
 		t.Fatalf("archive product error = %v", err)

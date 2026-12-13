@@ -59,14 +59,13 @@ func (r *productRepository) List(ctx context.Context, filter ports.ProductListFi
 			"p.published_at <= "+addArg(filter.Now),
 		)
 	} else {
-		now := addArg(filter.Now)
 		switch filter.Status {
 		case domain.EffectiveStatusDraft:
 			conditions = append(conditions, "p.status = 'draft'")
 		case domain.EffectiveStatusScheduled:
-			conditions = append(conditions, "p.status = 'published'", "p.published_at > "+now)
+			conditions = append(conditions, "p.status = 'published'", "p.published_at > "+addArg(filter.Now))
 		case domain.EffectiveStatusPublished:
-			conditions = append(conditions, "p.status = 'published'", "p.published_at <= "+now)
+			conditions = append(conditions, "p.status = 'published'", "p.published_at <= "+addArg(filter.Now))
 		case domain.EffectiveStatusArchived:
 			conditions = append(conditions, "p.status = 'archived'")
 		default:

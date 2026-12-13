@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Night565/backend_kit/modules/catalog/catalogcheck"
 	"github.com/Night565/backend_kit/modules/catalog/internal/application/ports"
 	"github.com/Night565/backend_kit/modules/catalog/internal/domain"
 )
@@ -52,6 +53,45 @@ const (
 
 type AttributeDefinition = domain.AttributeDefinition
 type Schema = domain.Schema
+
+type SEO = domain.SEO
+type Image = domain.Image
+type ProductOption = domain.ProductOption
+type VariantDraft = domain.VariantDraft
+type CategoryStatus = domain.CategoryStatus
+
+type CreateProductInput struct {
+	ActorID uuid.UUID
+	catalogcheck.ProductInput
+}
+
+type CreateCategoryInput struct {
+	ActorID uuid.UUID
+	catalogcheck.CategoryInput
+}
+
+type Product struct {
+	ID              uuid.UUID
+	Slug            string
+	Title           string
+	Status          string
+	Currency        string
+	Version         int64
+	PriceFromAmount *int64
+	PriceToAmount   *int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type Category struct {
+	ID        uuid.UUID
+	Slug      string
+	Title     string
+	Status    string
+	Version   int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
 
 type SitemapRef struct {
 	Kind      string

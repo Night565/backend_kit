@@ -186,6 +186,18 @@ func TestCatalogFlow(t *testing.T) {
 		t.Fatalf("tree = %+v", treeBody.Data.Categories)
 	}
 
+	publicCategory := request(t, client, http.MethodGet, server.URL+"/api/v1/catalog/public/categories/clothing", "", "", "")
+	if publicCategory.StatusCode != http.StatusOK {
+		t.Fatalf("public category status = %d, body = %s", publicCategory.StatusCode, readBody(t, publicCategory))
+	}
+	_ = publicCategory.Body.Close()
+
+	adminCategories := request(t, client, http.MethodGet, server.URL+"/api/v1/catalog/categories", "", "", "")
+	if adminCategories.StatusCode != http.StatusOK {
+		t.Fatalf("admin categories status = %d, body = %s", adminCategories.StatusCode, readBody(t, adminCategories))
+	}
+	_ = adminCategories.Body.Close()
+
 	createProductBody := `{
 		"slug":"tshirt",
 		"title":"Футболка",
@@ -233,6 +245,24 @@ func TestCatalogFlow(t *testing.T) {
 	}
 	if blackVariantID == "" || whiteVariantID == "" {
 		t.Fatalf("variant ids = black %q, white %q", blackVariantID, whiteVariantID)
+	}
+
+	adminProducts := request(t, client, http.MethodGet, server.URL+"/api/v1/catalog/products", "", "", "")
+	if adminProducts.StatusCode != http.StatusOK {
+		t.Fatalf("admin products status = %d, body = %s", adminProducts.StatusCode, readBody(t, adminProducts))
+	}
+	var adminProductsBody struct {
+		Data struct {
+			Products []struct {
+				ID     string `json:"id"`
+				Status string `json:"status"`
+			} `json:"products"`
+		} `json:"data"`
+	}
+	decodeJSON(t, adminProducts, &adminProductsBody)
+	_ = adminProducts.Body.Close()
+	if len(adminProductsBody.Data.Products) != 1 || adminProductsBody.Data.Products[0].ID != productID {
+		t.Fatalf("admin products = %+v", adminProductsBody.Data.Products)
 	}
 
 	public := request(t, client, http.MethodGet, server.URL+"/api/v1/catalog/public/products/tshirt", "", "", "")
@@ -494,6 +524,25 @@ func TestCatalogFlow(t *testing.T) {
 	}
 	_ = cycle.Body.Close()
 
+	archiveETag, archiveID := createCategory(t, client, server.URL, `{"slug":"archive-me","title":"Archive me"}`)
+	archivedCategory := request(t, client, http.MethodDelete, server.URL+"/api/v1/catalog/categories/"+archiveID, "", archiveETag, "")
+	if archivedCategory.StatusCode != http.StatusNoContent {
+		t.Fatalf("archive category status = %d, body = %s", archivedCategory.StatusCode, readBody(t, archivedCategory))
+	}
+	_ = archivedCategory.Body.Close()
+
+	archivedCategoryGet := request(t, client, http.MethodGet, server.URL+"/api/v1/catalog/categories/"+archiveID, "", "", "")
+	if archivedCategoryGet.StatusCode != http.StatusOK {
+		t.Fatalf("archived category get status = %d", archivedCategoryGet.StatusCode)
+	}
+	archiveETag = archivedCategoryGet.Header.Get("ETag")
+	_ = archivedCategoryGet.Body.Close()
+
+	unarchivedCategory := request(t, client, http.MethodPost, server.URL+"/api/v1/catalog/categories/"+archiveID+"/unarchive", "", archiveETag, "")
+	if unarchivedCategory.StatusCode != http.StatusOK {
+		t.Fatalf("unarchive category status = %d, body = %s", unarchivedCategory.StatusCode, readBody(t, unarchivedCategory))
+	}
+	_ = unarchivedCategory.Body.Close()
 }
 
 func createCategory(t *testing.T, client *http.Client, baseURL, body string) (string, string) {
